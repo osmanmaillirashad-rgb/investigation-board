@@ -238,7 +238,8 @@ textarea{border-image-repeat:round;resize:vertical}
 .board.linking,.board.linking .card{cursor:var(--cn)}
 .board.linking :is(.hit,.tag,.tpin){cursor:var(--cx)}
 .board.linking.pinning :is(.hit,.tag){cursor:var(--cp)}
-.board.linking.pinning .tpin{cursor:var(--cg)}
+.board.linking .tpin{cursor:var(--cb)}
+@media (hover:hover){.board.linking .tpin:hover{opacity:.55}}    /* бледнеет: нажатие её вынет */
 .threads .edge.aim{stroke:#f4e6c2;stroke-width:9}            /* нить, которую сейчас перережут, светится по краю */
 .tpin.ghost{opacity:.6;pointer-events:none}                  /* фантомная булавка: сюда встанет настоящая */
 .board.linking.panning{cursor:var(--ch)}
@@ -1059,6 +1060,7 @@ function drawThread(l, taken){
   }
 }
 function drawThreads(){
+  if (linkMode) updateBanner(); // появилась или пропала булавка — меняется подсказка
   const ids = new Set(state.links.map(l => l.id)), tied = new Set(), taken = cardBoxes();
   for (const [id, t] of threadEls) if (!ids.has(id)){ t.g.remove(); t.lines[0].remove(); t.pins.forEach(p => p.remove()); if (t.tag) t.tag.remove(); threadEls.delete(id); }
   for (const l of state.links){ drawThread(l, taken); tied.add(l.from); tied.add(l.to); }
@@ -1106,6 +1108,13 @@ function addPin(l, x, y){
   return pin;
 }
 
+/* Вынуть булавку номер i из нити: отрезки по её сторонам снова становятся одним */
+let pinnedAt = 0; // когда воткнули последнюю булавку: второй щелчок подряд не должен её тут же вынуть
+function pullPin(id, i){
+  const l = state.links.find(x => x.id === id); if (!l || !l.pins || !l.pins[i] || Date.now() - pinnedAt < 400) return;
+  l.pins.splice(i, 1); if (!l.pins.length) delete l.pins;
+  drawThreads(); save(); setStatus('Булавка вынута', true);
+}
 /* Инструмент режима нити: 'cut' — ножницы, 'pin' — булавка */
 let tool = 'cut';
 function setTool(t){
@@ -1138,7 +1147,7 @@ function stopLink(){
   $('banner').classList.remove('show'); renderCards();
 }
 function updateBanner(){
-  $('bannerText').textContent = (linkMode.from ? 'Нажми на следующую запись. На эту же — чтобы начать с другой. ' : 'Нажми на запись, от которой тянуть нить. ') + (tool === 'pin' ? 'На нить — воткнуть булавку' : 'На нить — перерезать');
+  $('bannerText').textContent = (linkMode.from ? 'Нажми на следующую запись. На эту же — чтобы начать с другой. ' : 'Нажми на запись, от которой тянуть нить. ') + (tool === 'pin' ? 'На нить — воткнуть булавку.' : 'На нить — перерезать.') + (state.links.some(l => l.pins) ? ' На булавку — вынуть' : '');
   $('banner').classList.add('show');
 }
 
@@ -1191,7 +1200,7 @@ board.addEventListener('pointerdown', e => {
 });
 board.addEventListener('pointerleave', () => { if (!gesture) aim(null); });
 board.addEventListener('pointermove', e => {
-  if (linkMode && !gesture && e.pointerType === 'mouse'){ const t = e.target.closest('[data-link]'); aim(t && (t.dataset.pin == null || tool === 'cut') ? threadAt(e, t) : null); }
+  if (linkMode && !gesture && e.pointerType === 'mouse'){ const t = e.target.closest('[data-link]'); aim(t && t.dataset.pin == null ? threadAt(e, t) : null); }
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
   if (!gesture) return;
@@ -1255,8 +1264,9 @@ function endPointer(e, cancelled){
   if (g.kind === 'card'){ if (g.moved) endCardDrag(g); else if (!cancelled) cardTap(g.id); }
   else if (g.kind === 'thread'){ if (g.moved) endPinDrag(g); else if (!cancelled){
     if (!linkMode) openThread(g.id, g.index);
+    else if (g.index != null) pullPin(g.id, +g.index);
     else if (tool === 'cut') cutThread(g.id);
-    else if (g.index == null && addPin(g.place.l, g.place.x, g.place.y)){ drawThreads(); save(); setStatus('Булавка воткнута в нить', true); }
+    else if (g.index == null && addPin(g.place.l, g.place.x, g.place.y)){ pinnedAt = Date.now(); drawThreads(); save(); setStatus('Булавка воткнута в нить', true); }
   } aim(null); }
   else if (g.kind === 'pan'){ if (!g.moved && !cancelled && !linkMode && selected) select(null); }
 }
