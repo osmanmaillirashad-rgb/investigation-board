@@ -127,6 +127,7 @@ body{
 .stamp-double{border-style:double;border-width:4px}                                   /* Подозреваемый: двойная рамка */
 .stamp-solid{color:#fff3dc;background:var(--s);transform:rotate(-3deg)}                /* Важно: залита краской */
 .stamp-dashed{border-style:dashed;transform:rotate(4deg)}                              /* Пропал: рамка с разрывами */
+.stamp-bandage{text-align:center;line-height:1.25;border-width:2px 0;border-radius:0;transform:rotate(-2deg);background:repeating-linear-gradient(60deg,rgba(122,47,107,.16) 0 3px,transparent 3px 8px)} /* В тяжёлом состоянии: полоса бинта */
 .stamp-mourning{border-width:2px 9px;border-radius:0;transform:rotate(0)}              /* Мёртв: траурные полосы по бокам */
 .stamp-round{border-radius:999px;padding:2px 12px;box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px var(--s)} /* Раскрыто: овальная, с кольцом внутри */
 .stamp-crossed{border-style:dotted;transform:rotate(-2deg)}                            /* Ложный след: слово зачёркнуто */
@@ -299,7 +300,7 @@ body{
   </div>
   <div class="tools">
     <button id="addBtn" class="btn primary" type="button">+ Запись</button>
-    <button id="linkBtn" class="btn" type="button" aria-pressed="false">Нить</button>
+    <button id="linkBtn" class="btn" type="button" aria-pressed="false" title="Или зажми клавишу Н, или подержи запись">Нить</button>
     <button id="scrollBtn" class="btn" type="button">Свиток</button>
   </div>
   <div id="status" class="status" aria-live="polite"></div>
@@ -338,11 +339,11 @@ body{
   <div id="empty" class="empty" hidden>Доска пуста. Нажми «+ Запись», чтобы приколоть первую улику.</div>
   <div id="banner" class="banner" role="status">
     <span id="bannerText"></span>
-    <button id="bannerCancel" class="btn" type="button">Отмена</button>
+    <button id="bannerCancel" class="btn" type="button">Готово</button>
   </div>
   <div id="hint" class="hint" hidden>
     <b>Как пользоваться</b>
-    Перетаскивай записи. Одно нажатие на запись открывает действия, двойное — правку. Масштаб: колёсико мыши или два пальца.
+    Перетаскивай записи. Одно нажатие на запись открывает действия, двойное — правку. Чтобы тянуть нити, подержи запись или зажми клавишу Н. Масштаб: колёсико мыши или два пальца.
     <br><button id="hintOk" class="btn" type="button">Понятно</button>
   </div>
   <div class="zoom">
@@ -453,6 +454,7 @@ const TYPES = {
   person:   { label:'Персонаж', glyph:'♞', color:'#7b2d1d', paper:'#ecdcb6' },
   witness:  { label:'Свидетель', glyph:'👁', color:'#33607f', paper:'#e6dcc0' },
   testimony:{ label:'Показания', glyph:'❝', color:'#8c2f55', paper:'#f0e0c8' },
+  culprit:  { label:'Виновный', glyph:'⚖', color:'#5b0f1a', paper:'#ecc9b4' },
   place:    { label:'Место',    glyph:'♜', color:'#3f5b3a', paper:'#e4d6ad' },
   clue:     { label:'Улика',    glyph:'❖', color:'#8a6418', paper:'#efe0bb' },
   event:    { label:'Событие',  glyph:'☾', color:'#2f405e', paper:'#e7d7b6' },
@@ -467,6 +469,7 @@ const STAMPS = {
   'Подозреваемый': { color:'#a3181a', mark:'?', look:'double' },
   'Важно':         { color:'#a1560a', mark:'!', look:'solid' },
   'Пропал':        { color:'#2b4f86', mark:'…', look:'dashed' },
+  'В тяжёлом состоянии': { color:'#7a2f6b', mark:'✚', look:'bandage' },
   'Мёртв':         { color:'#2b2422', mark:'†', look:'mourning' },
   'Раскрыто':      { color:'#2c6a35', mark:'✓', look:'round' },
   'Ложный след':   { color:'#6a5f56', mark:'✗', look:'crossed' }
@@ -599,7 +602,7 @@ let waitingShared = !savedLib; // в браузере ещё нет ни одн�
 function putBoard(data){ state.title = data.title; state.cards = data.cards; state.links = data.links; } // заменить содержимое открытой доски
 let view = { x:0, y:0, s:1 };
 let selected = null;       // id выбранной записи
-let linkMode = null;       // { from: id | null } — режим «тянем нить»
+let linkMode = null;       // { from: id | null, hold: true, если режим включён зажатой клавишей } — режим «тянем нить»
 let dragging = null;       // id записи, которую тащат
 let editingId = null;      // id записи в окне правки (null — новая)
 let editingLink = null;    // id нити в окне нити
@@ -779,7 +782,7 @@ function stopLink(){
   $('banner').classList.remove('show'); renderCards();
 }
 function updateBanner(){
-  $('bannerText').textContent = linkMode.from ? 'Теперь нажми на вторую запись' : 'Нажми на запись, от которой тянуть нить';
+  $('bannerText').textContent = linkMode.from ? 'Нажми на следующую запись. На эту же — чтобы начать с другой' : 'Нажми на запись, от которой тянуть нить';
   $('banner').classList.add('show');
 }
 
@@ -787,8 +790,9 @@ let lastTap = { id:null, t:0 };
 function cardTap(id){
   if (linkMode){
     if (!linkMode.from){ linkMode.from = id; updateBanner(); renderCards(); return; }
-    if (linkMode.from === id) return;
-    addLink(linkMode.from, id); stopLink(); return;
+    if (linkMode.from === id) linkMode.from = null;              // ещё раз на ту же запись — отпускаем её, можно начать с другой
+    else { addLink(linkMode.from, id); linkMode.from = id; }     // режим не выключаем: следующая нить пойдёт от этой записи
+    updateBanner(); renderCards(); return;
   }
   const now = Date.now();
   if (lastTap.id === id && now - lastTap.t < 380){ lastTap = { id:null, t:0 }; openCard(id); return; }
@@ -799,9 +803,12 @@ function cardTap(id){
 /* ── Жесты: перетаскивание, сдвиг, щипок ── */
 const pointers = new Map();
 let gesture = null;
+const HOLD_MS = 600;       // сколько держать запись, чтобы от неё потянулась нить
+let holdTimer = null;
 board.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   if (e.target.closest('button, input, textarea, select, label, .hint, .banner, .zoom')) return;
+  clearTimeout(holdTimer);
   pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
   try { board.setPointerCapture(e.pointerId); } catch (_) {}
   if (pointers.size === 2){
@@ -813,7 +820,9 @@ board.addEventListener('pointerdown', e => {
   if (pointers.size > 2) return;
   const thread = e.target.closest('[data-link]'), cardEl = e.target.closest('.card');
   if (thread) gesture = { kind:'thread', id:thread.dataset.link, sx:e.clientX, sy:e.clientY, moved:false };
-  else if (cardEl){ const c = byId(cardEl.dataset.id); gesture = { kind:'card', id:c.id, el:cardEl, sx:e.clientX, sy:e.clientY, ox:c.x, oy:c.y, moved:false }; }
+  else if (cardEl){ const c = byId(cardEl.dataset.id); gesture = { kind:'card', id:c.id, el:cardEl, sx:e.clientX, sy:e.clientY, ox:c.x, oy:c.y, moved:false };
+    if (!linkMode) holdTimer = setTimeout(() => { gesture = { kind:'none' }; startLink(c.id); }, HOLD_MS); // держим, не двигая, — тянем нить от этой записи
+  }
   else gesture = { kind:'pan', sx:e.clientX, sy:e.clientY, ox:view.x, oy:view.y, moved:false };
 });
 board.addEventListener('pointermove', e => {
@@ -832,7 +841,7 @@ board.addEventListener('pointermove', e => {
   if (gesture.kind === 'none') return;
   const dx = e.clientX - gesture.sx, dy = e.clientY - gesture.sy;
   if (!gesture.moved && Math.hypot(dx, dy) > 5){
-    gesture.moved = true;
+    gesture.moved = true; clearTimeout(holdTimer); // сдвинули — значит, это перетаскивание
     if (gesture.kind === 'card'){ dragging = gesture.id; gesture.el.classList.add('dragging'); }
     if (gesture.kind === 'pan'){ board.classList.add('panning'); userMoved = true; }
   }
@@ -853,7 +862,7 @@ function endCardDrag(g){
 }
 function endPointer(e, cancelled){
   if (!pointers.has(e.pointerId)) return;
-  pointers.delete(e.pointerId);
+  pointers.delete(e.pointerId); clearTimeout(holdTimer);
   if (!gesture) return;
   if (gesture.kind === 'pinch' || gesture.kind === 'none'){ gesture = pointers.size ? { kind:'none' } : null; return; }
   const g = gesture; gesture = null; board.classList.remove('panning');
@@ -861,6 +870,7 @@ function endPointer(e, cancelled){
   else if (g.kind === 'thread'){ if (!g.moved && !cancelled) openThread(g.id); }
   else if (g.kind === 'pan'){ if (!g.moved && !cancelled && !linkMode && selected) select(null); }
 }
+board.addEventListener('contextmenu', e => { if (e.pointerType !== 'mouse' && e.target.closest('.card')) e.preventDefault(); }); // на планшете долгое нажатие не открывает меню браузера
 board.addEventListener('pointerup', e => endPointer(e, false));
 board.addEventListener('pointercancel', e => endPointer(e, true));
 board.addEventListener('wheel', e => {
@@ -1015,6 +1025,7 @@ function openScroll(){
   $('exportText').value = JSON.stringify({ title: state.title, cards: state.cards, links: state.links }, null, 2);
   $('importText').value = ''; $('importMsg').textContent = '';
   resetClear(); resetShared();
+  if (linkMode) stopLink(); // доску сейчас могут заменить — нить больше тянуть не от чего
   openModal('scrollModal', $('copyBtn'));
 }
 $('copyBtn').addEventListener('click', async () => {
@@ -1284,6 +1295,26 @@ document.addEventListener('keydown', e => {
   else if (!$('sidebar').hidden) closeSidebar();
   else if (selected) select(null);
 });
+
+/* Клавиша Н (на английской раскладке — Y): пока зажата, включён режим нити. */
+let linkKeyDown = false;
+const isLinkKey = e => e.code === 'KeyY'; // code — место клавиши на клавиатуре, от раскладки не зависит
+function releaseLinkKey(){
+  linkKeyDown = false;
+  if (!linkMode || !linkMode.hold) return; // режим включили кнопкой или долгим нажатием — клавиша его не выключает
+  stopLink();
+  if (gesture && gesture.kind === 'card') gesture.el = cardsEl.querySelector(`[data-id="${gesture.id}"]`); // записи перерисованы — продолжаем тащить новую
+}
+document.addEventListener('keydown', e => {
+  if (!isLinkKey(e)) return;
+  if (linkKeyDown && e.repeat){ e.preventDefault(); return; } // клавишу держат — буквы «н» никуда не печатаем
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || gesture || linkMode) return;
+  if (document.querySelector('.modal.show') || e.target.closest('input, textarea, select, [contenteditable]')) return; // человек печатает текст
+  e.preventDefault(); linkKeyDown = true;
+  startLink(selected); linkMode.hold = true;
+});
+document.addEventListener('keyup', e => { if (isLinkKey(e)) releaseLinkKey(); });
+window.addEventListener('blur', releaseLinkKey); // ушли в другое окно — отпускания клавиши мы бы не увидели
 
 let hintSeen = false;
 try { hintSeen = localStorage.getItem(HINT_KEY) === '1'; } catch (_) {}
