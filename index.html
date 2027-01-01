@@ -109,7 +109,7 @@ textarea{border-image-repeat:round;resize:vertical}
 .threads .edge{stroke:#2a1a12;stroke-width:5.5}
 .threads .yarn{stroke:#a33325;stroke-width:3.4}
 .threads .twist{stroke:#6f1d14;stroke-width:1.1;stroke-dasharray:2 7}
-.threads .hit{stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:var(--cq)}
+.threads .hit{stroke:transparent;stroke-width:var(--hit,22px);pointer-events:stroke;cursor:var(--cq)}
 .tag{position:absolute;left:0;top:0;z-index:5;transition:transform .18s;padding:2px 14px 4px;border:0 solid;border-image:url(tex/tag.webp) 28 fill/10px stretch;font:400 20px/1.2 M,V,cursive;color:var(--red);white-space:nowrap;cursor:var(--cq)}
 
 /* ── Запись ──
@@ -237,11 +237,11 @@ textarea{border-image-repeat:round;resize:vertical}
 /* Режим нити: над доской игла, над нитью ножницы */
 .board.linking,.board.linking .card{cursor:var(--cn)}
 .board.linking :is(.hit,.tag,.tpin){cursor:var(--cx)}
+.board.linking.pinning :is(.hit,.tag){cursor:var(--cp)}
+.board.linking.pinning .tpin{cursor:var(--cg)}
+.threads .edge.aim{stroke:#f4e6c2;stroke-width:9}            /* нить, которую сейчас перережут, светится по краю */
+.tpin.ghost{opacity:.6;pointer-events:none}                  /* фантомная булавка: сюда встанет настоящая */
 .board.linking.panning{cursor:var(--ch)}
-@media (hover:hover){
-  .board.linking .hit{stroke-width:9}
-  .board.linking .hit:hover{stroke:rgba(244,230,194,.45)}
-}
 
 /* ── Кнопки масштаба ── */
 .zoom{position:fixed;z-index:7;right:calc(var(--fr) + 12px);bottom:calc(var(--fr) + 12px);display:flex;flex-direction:column;gap:6px}
@@ -291,10 +291,20 @@ textarea{border-image-repeat:round;resize:vertical}
 .hint b{display:block;margin-bottom:5px;font:900 20px/1.2 V,serif}
 .hint .b{margin-top:10px}
 kbd{display:inline-block;padding:0 8px 2px;border:0 solid;border-image:url(tex/tag.webp) 28 fill/8px stretch;font:700 15px/1.3 V,serif}
-.banner{position:fixed;z-index:9;left:50%;bottom:calc(var(--fr) + 12px);transform:translateX(-50%);display:none;align-items:center;gap:12px;width:max-content;max-width:min(700px,calc(100% - 130px));padding:8px 12px 9px 14px;line-height:1.3}
+.banner{position:fixed;z-index:9;left:50%;bottom:calc(var(--fr) + 12px);transform:translateX(-50%);display:none;align-items:center;gap:12px;width:max-content;max-width:min(960px,calc(100% - 130px));padding:8px 12px 9px 14px;line-height:1.3}
 .banner::before{content:"";flex:none;width:48px;height:48px;background:url(tex/cur-needle-2.png) 0 0/100% 100%}
 .banner.show{display:flex}
 .banner .b{flex:none}
+.pick{display:flex;flex:none;gap:5px}
+.pick .b{display:flex;align-items:center;gap:6px;padding:5px 13px 8px 9px}
+.pick i{width:26px;height:26px;background:url(tex/cur-cut-2.png) 0 0/100% 100%}
+.pick #toolPin i{background:url(tex/pins.webp) 0 0/500% 100%}
+
+/* ── Превью записи: пока зажат Alt ── */
+.peek{position:fixed;left:0;top:0;z-index:12;width:200px;transform-origin:0 0;pointer-events:none}
+.peek *{pointer-events:none}
+.peek .card{z-index:auto;will-change:auto}
+.peek .lift{transform:none!important;animation:none!important;transition:none}
 .empty{position:fixed;z-index:2;left:50%;top:calc(50% + var(--bar)/2 - 8px);width:min(440px,calc(100% - 60px));transform:translate(-50%,-50%) rotate(-1deg);pointer-events:none}
 .empty .in{min-height:0;padding:30px 26px 28px;text-align:center}
 .empty h2{margin:12px 0 4px;font:900 25px/1.1 V,serif}
@@ -343,6 +353,9 @@ kbd{display:inline-block;padding:0 8px 2px;border:0 solid;border-image:url(tex/t
   .hint{left:8px;right:64px;bottom:10px;width:auto}
   .banner{left:8px;right:64px;bottom:10px;transform:none;width:auto;max-width:none;font-size:15px}
   .banner::before{display:none}
+  .banner{flex-wrap:wrap;gap:7px;padding-left:10px;padding-right:8px}
+  .pick i{display:none} .pick .b,.banner .b{padding:5px 10px 8px}
+  .banner #bannerText{flex:1 0 100%}
   .modal{align-items:flex-end;padding:20px 4px 0}
   .sheet{padding:17px 19px 0;border-bottom-width:0}
   .sheet h2{font-size:24px}
@@ -421,11 +434,15 @@ kbd{display:inline-block;padding:0 8px 2px;border:0 solid;border-image:url(tex/t
   </div>
   <div id="banner" class="banner panel small" role="status">
     <span id="bannerText"></span>
-    <button id="bannerCancel" class="b o" type="button">Готово</button>
+    <div class="pick" role="group" aria-label="Что делать с нитью">
+      <button id="toolCut" class="b" type="button" aria-pressed="true" title="Клавиша Б переключает инструмент"><i></i>Ножницы</button>
+      <button id="toolPin" class="b" type="button" aria-pressed="false" title="Клавиша Б переключает инструмент"><i></i>Булавка</button>
+    </div>
+    <button id="bannerCancel" class="b" type="button">Готово</button>
   </div>
   <div id="hint" class="hint panel small" hidden>
     <b>Как пользоваться</b>
-    Перетаскивай записи. Одно нажатие на запись открывает действия, двойное — правку. Чтобы тянуть нити, подержи запись или зажми клавишу <kbd>Н</kbd>. Потяни за саму нить — в этом месте появится булавка. Масштаб: колёсико мыши или два пальца.
+    Перетаскивай записи. Одно нажатие на запись открывает действия, двойное — правку. Чтобы тянуть нити, подержи запись или зажми клавишу <kbd>Н</kbd>. Потяни за саму нить — в этом месте появится булавка. Зажми <kbd>Alt</kbd> над записью, чтобы рассмотреть её крупно. Масштаб: колёсико мыши или два пальца.
     <br><button id="hintOk" class="b" type="button">Понятно</button>
   </div>
   <div class="zoom">
@@ -831,6 +848,7 @@ function save(){
    хватает куска чуть больше экрана: когда край подходит близко, кусок перекладывается на целое число рисунков, и шва не видно */
 const wall = $('wall'); let desk = { x:0, y:0, w:0, h:0 };
 function applyView(){
+  $('threads').style.setProperty('--hit', Math.min(60, 22/Math.min(1, view.s)).toFixed(1) + 'px'); // на экране полоса всегда около 22 точек, даже когда доска уменьшена
   world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`;
   placeActions();
   const x = -view.x/view.s, y = -view.y/view.s, w = innerWidth/view.s, h = innerHeight/view.s; // что сейчас видно, в точках доски
@@ -1065,17 +1083,47 @@ function addLink(from, to){
   state.links.push({ id:uid(), from, to, label:'' });
   save(); setStatus('Нить протянута. Подписать её можно после выхода из режима нити.', true);
 }
-/* Воткнуть булавку в нить l в точке (x, y): ищем самый близкий отрезок и делим его надвое. Возвращает новую булавку */
+/* Самое близкое к точке (x, y) место на нити l: { l, x, y, d: расстояние, i: номер отрезка } */
+function nearOn(l, x, y){
+  const best = { l, x, y, d:Infinity, i:0 };
+  threadGeom(byId(l.from), byId(l.to), l.pins).parts.forEach((part, i) => {
+    for (let k = 0; k <= 1.001; k += .02){ const [px, py] = part.at(Math.min(1, k)), d = Math.hypot(px - x, py - y); if (d < best.d) Object.assign(best, { x:px, y:py, d, i }); }
+  });
+  return best;
+}
+const toBoard = e => { const r = board.getBoundingClientRect(); return [(e.clientX - r.left - view.x)/view.s, (e.clientY - r.top - view.y)/view.s]; }; // точка экрана → точка доски
+/* На какую нить показывает указатель. Полосы соседних нитей перекрываются, поэтому берём самую близкую; у подписи и булавки нить известна точно */
+function threadAt(e, el){
+  const [x, y] = toBoard(e), own = !el.classList.contains('hit') && state.links.find(l => l.id === el.dataset.link);
+  return own ? nearOn(own, x, y) : state.links.map(l => nearOn(l, x, y)).reduce((a, b) => b.d < a.d ? b : a);
+}
+/* Воткнуть булавку в нить l в точке (x, y): самый близкий отрезок делится надвое. Возвращает новую булавку */
 function addPin(l, x, y){
   const pins = l.pins || [];
   if (pins.length >= MAX_PINS){ setStatus(`На одной нити помещается не больше ${MAX_PINS} булавок`, true); return null; }
-  let best = 0, least = Infinity;
-  threadGeom(byId(l.from), byId(l.to), pins).parts.forEach((part, i) => {
-    for (let k = 0; k <= 1; k += .04){ const [px, py] = part.at(k), d = Math.hypot(px - x, py - y); if (d < least){ least = d; best = i; } }
-  });
-  const pin = { x:Math.round(x), y:Math.round(y) };
-  l.pins = [...pins.slice(0, best), pin, ...pins.slice(best)];
+  const i = nearOn(l, x, y).i, pin = { x:Math.round(x), y:Math.round(y) };
+  l.pins = [...pins.slice(0, i), pin, ...pins.slice(i)];
   return pin;
+}
+
+/* Инструмент режима нити: 'cut' — ножницы, 'pin' — булавка */
+let tool = 'cut';
+function setTool(t){
+  tool = t; aim(null);
+  board.classList.toggle('pinning', t === 'pin');
+  $('toolCut').setAttribute('aria-pressed', String(t === 'cut')); $('toolPin').setAttribute('aria-pressed', String(t === 'pin'));
+  if (linkMode) updateBanner();
+}
+$('toolCut').addEventListener('click', () => setTool('cut'));
+$('toolPin').addEventListener('click', () => setTool('pin'));
+/* Прицел: показывает, что случится от нажатия. Ножницы подсвечивают нить, булавка ставит на нить свой фантом. at — место из threadAt, null — убрать */
+const ghost = node('div', 'tpin ghost'); ghost.append(node('i', 'knot'), pieceNode('pin', '--n', 0));
+let aimed = null;
+function aim(at){
+  if (aimed){ aimed.classList.remove('aim'); aimed = null; }
+  const pin = at && tool === 'pin' && (at.l.pins || []).length < MAX_PINS;
+  if (pin){ ghost.style.transform = `translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px)`; if (!ghost.isConnected) tagsEl.append(ghost); } else ghost.remove();
+  if (at && tool === 'cut'){ const t = threadEls.get(at.l.id); if (t){ aimed = t.lines[1]; aimed.classList.add('aim'); } }
 }
 function startLink(from){
   linkMode = { from: from || null }; selected = null;
@@ -1084,13 +1132,13 @@ function startLink(from){
   updateBanner(); renderCards();
 }
 function stopLink(){
-  linkMode = null;
+  linkMode = null; aim(null);
   board.classList.remove('linking');
   $('linkBtn').setAttribute('aria-pressed','false');
   $('banner').classList.remove('show'); renderCards();
 }
 function updateBanner(){
-  $('bannerText').textContent = linkMode.from ? 'Нажми на следующую запись. На эту же — чтобы начать с другой. На нить — перерезать' : 'Нажми на запись, от которой тянуть нить. На нить — перерезать';
+  $('bannerText').textContent = (linkMode.from ? 'Нажми на следующую запись. На эту же — чтобы начать с другой. ' : 'Нажми на запись, от которой тянуть нить. ') + (tool === 'pin' ? 'На нить — воткнуть булавку' : 'На нить — перерезать');
   $('banner').classList.add('show');
 }
 
@@ -1129,17 +1177,21 @@ board.addEventListener('pointerdown', e => {
   }
   if (pointers.size > 2) return;
   let thread = e.target.closest('[data-link]'), cardEl = e.target.closest('.card');
-  if (linkMode && thread && e.pointerType === 'touch'){ // пальцем легко промахнуться: если под нитью лежит запись, выбираем запись, а не режем
+  if (linkMode && tool === 'cut' && thread && e.pointerType === 'touch'){ // пальцем легко промахнуться: если под нитью лежит запись, выбираем запись, а не режем
     const under = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('.card')).find(Boolean);
     if (under){ thread = null; cardEl = under; }
   }
-  if (thread) gesture = { kind:'thread', id:thread.dataset.link, index:thread.dataset.pin, sx:e.clientX, sy:e.clientY, moved:false }; // index — номер булавки, если нажали на неё
+  const place = thread ? threadAt(e, thread) : null; // на какую нить и в какое её место нажали
+  if (linkMode) aim(place && thread.dataset.pin == null ? place : null); // пальцем навести нельзя, поэтому прицел виден, пока палец прижат
+  if (thread) gesture = { kind:'thread', id:place.l.id, place, index:thread.dataset.pin, sx:e.clientX, sy:e.clientY, moved:false }; // index — номер булавки, если нажали на неё
   else if (cardEl){ const c = byId(cardEl.dataset.id); gesture = { kind:'card', id:c.id, el:cardEl, sx:e.clientX, sy:e.clientY, ox:c.x, oy:c.y, moved:false };
     if (!linkMode) holdTimer = setTimeout(() => { gesture = { kind:'none' }; startLink(c.id); }, HOLD_MS); // держим, не двигая, — тянем нить от этой записи
   }
   else gesture = { kind:'pan', sx:e.clientX, sy:e.clientY, ox:view.x, oy:view.y, moved:false };
 });
+board.addEventListener('pointerleave', () => { if (!gesture) aim(null); });
 board.addEventListener('pointermove', e => {
+  if (linkMode && !gesture && e.pointerType === 'mouse'){ const t = e.target.closest('[data-link]'); aim(t && (t.dataset.pin == null || tool === 'cut') ? threadAt(e, t) : null); }
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
   if (!gesture) return;
@@ -1174,9 +1226,10 @@ board.addEventListener('pointermove', e => {
 });
 /* Потянули за булавку — двигаем её. Потянули за саму нить или её подпись — втыкаем в этом месте новую и двигаем уже её */
 function startPinDrag(g){
-  const l = state.links.find(x => x.id === g.id); if (!l || linkMode) return false; // в режиме нити нажатие режет, а не тянет
-  const r = board.getBoundingClientRect();
-  g.link = l; g.pin = g.index != null ? (l.pins || [])[g.index] : addPin(l, (g.sx - r.left - view.x)/view.s, (g.sy - r.top - view.y)/view.s);
+  const l = state.links.find(x => x.id === g.id); aim(null);
+  if (!l || (linkMode && tool === 'cut')) return false; // ножницы режут, а не тянут
+  const at = linkMode ? [g.place.x, g.place.y] : toBoard({ clientX:g.sx, clientY:g.sy });
+  g.link = l; g.pin = g.index != null ? (l.pins || [])[g.index] : addPin(l, ...at);
   if (!g.pin) return false;
   g.ox = g.pin.x; g.oy = g.pin.y; dragging = l.id; board.classList.add('panning');
   if (g.index == null) setStatus('Булавка воткнута в нить', true);
@@ -1200,7 +1253,11 @@ function endPointer(e, cancelled){
   if (gesture.kind === 'pinch' || gesture.kind === 'none'){ gesture = pointers.size ? { kind:'none' } : null; return; }
   const g = gesture; gesture = null; board.classList.remove('panning');
   if (g.kind === 'card'){ if (g.moved) endCardDrag(g); else if (!cancelled) cardTap(g.id); }
-  else if (g.kind === 'thread'){ if (g.moved) endPinDrag(g); else if (!cancelled){ if (linkMode) cutThread(g.id); else openThread(g.id, g.index); } }
+  else if (g.kind === 'thread'){ if (g.moved) endPinDrag(g); else if (!cancelled){
+    if (!linkMode) openThread(g.id, g.index);
+    else if (tool === 'cut') cutThread(g.id);
+    else if (g.index == null && addPin(g.place.l, g.place.x, g.place.y)){ drawThreads(); save(); setStatus('Булавка воткнута в нить', true); }
+  } aim(null); }
   else if (g.kind === 'pan'){ if (!g.moved && !cancelled && !linkMode && selected) select(null); }
 }
 board.addEventListener('contextmenu', e => { if (e.pointerType !== 'mouse' && e.target.closest('.card')) e.preventDefault(); }); // на планшете долгое нажатие не открывает меню браузера
@@ -1676,6 +1733,42 @@ document.addEventListener('keydown', e => {
   startLink(selected); linkMode.hold = true;
 });
 document.addEventListener('keyup', e => { if (isLinkKey(e)) releaseLinkKey(); });
+document.addEventListener('keydown', e => { // Б: ножницы ↔ булавка, пока включён режим нити
+  if (e.code !== 'Comma' || e.repeat || !linkMode || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable]')) return;
+  e.preventDefault(); setTool(tool === 'cut' ? 'pin' : 'cut');
+});
+
+/* ── Превью записи ── Зажат Alt — запись под курсором показывается крупно, рядом с ней. Отпустили — исчезла. */
+let peek = null, peekId = null, mouse = null; // окошко превью, чья это запись, где сейчас мышь
+function hidePeek(){ if (peek) peek.remove(); peek = null; peekId = null; }
+function showPeek(){
+  const under = mouse && !gesture && !document.querySelector('.modal.show') && document.elementFromPoint(mouse.x, mouse.y), el = under && under.closest('#cards .card');
+  if (!el){ hidePeek(); return; }
+  if (peekId === el.dataset.id) return;
+  hidePeek(); peekId = el.dataset.id;
+  const copy = el.cloneNode(true), acts = copy.querySelector('.actions'); if (acts) acts.remove();
+  copy.classList.remove('selected', 'link-source', 'dragging'); copy.removeAttribute('tabindex'); copy.style.transform = 'none';
+  peek = node('div', 'peek'); peek.setAttribute('aria-hidden', 'true'); peek.append(copy);
+  const r = el.getBoundingClientRect(), h = el.offsetHeight, gap = 26, top = 24;
+  const k = Math.min(2, (innerHeight - top*2 - 16)/(h + 14), (innerWidth - 30)/220), w = CARD_W*k; // вдвое крупнее, но целиком на экране
+  let x = r.right + gap; if (x + w + 14 > innerWidth) x = r.left - gap - w;      // справа от записи, не помещается — слева
+  x = clamp(x, 14, Math.max(14, innerWidth - w - 14));
+  const y = clamp(r.top, top + 14*k, Math.max(top + 14*k, innerHeight - top - h*k));
+  peek.style.transform = `translate(${x}px,${y}px) scale(${k})`;
+  document.body.append(peek);
+}
+document.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  mouse = { x:e.clientX, y:e.clientY };
+  if (e.altKey) showPeek(); else if (peek) hidePeek(); // и на случай, если отпускание клавиши мы пропустили
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Alt' || e.target.closest('input, textarea, select, [contenteditable]')) return;
+  e.preventDefault(); showPeek(); // без этого Alt в Windows уводит фокус в меню браузера
+});
+document.addEventListener('keyup', e => { if (e.key === 'Alt'){ if (peek) e.preventDefault(); hidePeek(); } });
+document.addEventListener('pointerdown', hidePeek);
+window.addEventListener('blur', hidePeek);
 window.addEventListener('blur', releaseLinkKey); // ушли в другое окно — отпускания клавиши мы бы не увидели
 
 let hintSeen = false;
