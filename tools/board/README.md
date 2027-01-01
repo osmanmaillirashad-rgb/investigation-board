@@ -13,7 +13,7 @@ export STYLE=/путь/к/avel-board-style
 ```
 
 ```bash
-cd tools/board && for f in med b1 b2 b3 b4 stamps; do python3 $f.py; done && python3 pack.py ../..
+cd tools/board && for f in med b1 b2 b3 b4 b5 stamps; do python3 $f.py; done && python3 pack.py ../..
 ```
 
 | Файл | Что рисует |
@@ -23,5 +23,6 @@ cd tools/board && for f in med b1 b2 b3 b4 stamps; do python3 $f.py; done && pyt
 | `b2.py` | мешковина, знамя, красный язычок, значки кнопок, тень, линовка |
 | `b3.py` | карта, горизонтали, складки, рамка для картинок, ворон |
 | `b4.py` | портреты, ночь и день, рамка карты таро, свиток |
+| `b5.py` | росчерк вокруг выбранной записи, игла и ножницы, сова для пустой доски |
 | `stamps.py` | оттиски печатей |
 | `pack.py` | складывает всё в `tex/` и `fonts/`, готовые картинки копирует из папки стиля |
