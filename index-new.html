@@ -1,0 +1,1540 @@
+<!DOCTYPE html>
+<!--
+  Доска расследований · новый облик (проба, эталонный экран)
+  Весь код в этом файле:
+    <style>  — внешний вид (бумага, рамки, кнопки, записи);
+    <body>   — каркас страницы (верхний лист, доска, окна);
+    <script> — поведение (перетаскивание, нити, сохранение) и износ бумаги.
+  Картинки лежат рядом в папке tex, шрифты — в папке fonts.
+  Записи доски хранятся в браузере (localStorage), в файл они не попадают.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Средневековая доска расследований для D&D: записи, улики и красные нити между ними.">
+<title>Доска расследований</title>
+<style>
+/* ── Шрифты ── V: текст и кнопки, M: от руки, R: буквица, T: название дела.
+   unicode-range — какие буквы лежат в файле: браузер скачивает только нужные. */
+@font-face{font-family:V;font-weight:400;font-display:swap;src:url(fonts/v4c.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+2116}
+@font-face{font-family:V;font-weight:400;font-display:swap;src:url(fonts/v4l.woff2) format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2000-206F,U+20AC,U+2212,U+2248}
+@font-face{font-family:V;font-weight:400;font-style:italic;font-display:swap;src:url(fonts/v4ic.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+2116}
+@font-face{font-family:V;font-weight:400;font-style:italic;font-display:swap;src:url(fonts/v4il.woff2) format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2000-206F,U+2212}
+@font-face{font-family:V;font-weight:700;font-display:swap;src:url(fonts/v7c.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+2116}
+@font-face{font-family:V;font-weight:700;font-display:swap;src:url(fonts/v7l.woff2) format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2000-206F,U+20AC,U+2212,U+2248}
+@font-face{font-family:V;font-weight:900;font-display:swap;src:url(fonts/v9c.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+2116}
+@font-face{font-family:V;font-weight:900;font-display:swap;src:url(fonts/v9l.woff2) format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2000-206F,U+2212,U+2248}
+@font-face{font-family:R;font-display:swap;src:url(fonts/rc.woff2) format("woff2");unicode-range:U+0400-045F}
+@font-face{font-family:R;font-display:swap;src:url(fonts/rl.woff2) format("woff2");unicode-range:U+0020-007E}
+@font-face{font-family:M;font-display:swap;src:url(fonts/mc.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+2116}
+@font-face{font-family:M;font-display:swap;src:url(fonts/ml.woff2) format("woff2");unicode-range:U+0020-007E,U+00A0-00FF,U+2000-206F}
+@font-face{font-family:T;font-display:swap;src:url(fonts/text.woff2) format("woff2")}
+
+/* ── Краски и курсоры ── */
+:root{
+  --ink:#2a1a12;--mut:#63411f;--red:#96321f;--green:#4e5f24;--indigo:#274468;--cream:#f4e6c2;--line:#8a5f35;
+  --fr:33px;      /* ширина расписной рамки */
+  --bar:140px;    /* где кончается верхний лист; точное число ставит программа */
+  color-scheme:light;
+  /* латная перчатка: показывает, нажимает, раскрытая ладонь, кулак, знак для текста. Два числа — точка, которой курсор касается */
+  --cp:-webkit-image-set(url(tex/cur-point.png) 1x,url(tex/cur-point-2.png) 2x) 1 2,default;
+  --cb:-webkit-image-set(url(tex/cur-hover.png) 1x,url(tex/cur-hover-2.png) 2x) 2 1,pointer;
+  --cg:-webkit-image-set(url(tex/cur-open.png) 1x,url(tex/cur-open-2.png) 2x) 17 21,grab;
+  --ch:-webkit-image-set(url(tex/cur-fist.png) 1x,url(tex/cur-fist-2.png) 2x) 14 12,grabbing;
+  --ct:-webkit-image-set(url(tex/cur-text.png) 1x,url(tex/cur-text-2.png) 2x) 5 14,text;
+  --cq:-webkit-image-set(url(tex/cur-quill-h.png) 1x,url(tex/cur-quill-h-2.png) 2x) 4 2,pointer;
+  /* игла с нитью и ножницы пока прежние: перерисую на шаге 3 */
+  --cn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M19 19C27 15 31 21 26 25S15 24 17 30' fill='none' stroke='%231c0f08' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M19 19C27 15 31 21 26 25S15 24 17 30' fill='none' stroke='%23d2372d' stroke-width='2.2' stroke-linecap='round'/%3E%3Cg transform='rotate(-45 2 2)'%3E%3Cpath d='M2 2L4.4 20V26Q2 30-.4 26V20Z' fill='%23e4e8ea' stroke='%231c0f08' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M2 21.5V26' stroke='%231c0f08' stroke-width='1.6' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E") 2 2,crosshair;
+  --cx:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg transform='translate(3.6 3.6) scale(.76) rotate(-45 16 16)' stroke='%231c0f08' stroke-linejoin='round'%3E%3Cg fill='none'%3E%3Cellipse cx='10.5' cy='28' rx='3.6' ry='4.6' stroke-width='5'/%3E%3Cellipse cx='21.5' cy='28' rx='3.6' ry='4.6' stroke-width='5'/%3E%3Cellipse cx='10.5' cy='28' rx='3.6' ry='4.6' stroke='%23c39243' stroke-width='2.4'/%3E%3Cellipse cx='21.5' cy='28' rx='3.6' ry='4.6' stroke='%23c39243' stroke-width='2.4'/%3E%3C/g%3E%3Cg stroke-width='1.4' fill='%23dfe3e6'%3E%3Cpath d='M8.5-1.5L18.6 16L20.5 23.5L17.5 24L14 17.5Z'/%3E%3Cpath d='M23.5-1.5L13.4 16L11.5 23.5L14.5 24L18 17.5Z'/%3E%3C/g%3E%3Ccircle cx='16' cy='16.5' r='1.8' fill='%23c39243' stroke-width='1.1'/%3E%3C/g%3E%3C/svg%3E") 11 11,crosshair;
+}
+*,::before,::after{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{overflow:hidden;background:#8a6742;color:var(--ink);font:400 16.5px/1.42 V,Georgia,"Times New Roman",serif;font-variant-numeric:lining-nums;cursor:var(--cp);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+i{font-style:normal}
+[hidden]{display:none!important}
+h2,h3,p,ul{margin:0}
+button,input,select,textarea{font:inherit;color:inherit;font-variant-numeric:inherit}
+button{cursor:var(--cb);touch-action:manipulation}
+:focus-visible{outline:3px solid var(--indigo);outline-offset:2px;border-radius:4px}
+::selection{background:#a9c0d4;color:#14202c}
+
+/* ── Лист бумаги, кнопки, поля ──
+   border-image режет картинку рамки на девять частей: углы не тянутся, стороны повторяются */
+.panel{border:6px solid transparent;background:#d9bf90 url(tex/paper.webp) 0 0/512px padding-box;border-image:url(tex/panel.webp) 110 round;border-image-width:55px}
+.panel.small{border-image-width:34px}
+.b{min-height:44px;padding:8px 20px 11px;border:0 solid;background:none;border-image:url(tex/btn-n.webp) 34 fill/17px stretch;font-weight:700;line-height:1.15;color:var(--ink);text-align:center;transition:filter .12s}
+.b.r{border-image-source:url(tex/btn-r.webp);color:var(--cream)}
+.b[aria-pressed="true"]{border-image-source:url(tex/btn-o.webp)}
+.b.confirm{border-image-source:url(tex/btn-r.webp);color:var(--cream)}
+.b:active:not(:disabled){transform:translateY(2px)}
+.b:disabled{filter:grayscale(.75) brightness(.92);opacity:.62}
+@media (hover:hover){.b:hover:not(:disabled){filter:brightness(1.09)}}
+input[type="text"],textarea,select{width:100%;min-height:38px;padding:7px 11px;border:0 solid;background:none;border-image:url(tex/field.webp) 22 fill/11px stretch;cursor:var(--ct);caret-color:#8f2f22}
+select{appearance:none;-webkit-appearance:none;padding-right:30px;cursor:var(--cb);border-image:url(tex/field.webp) 22/11px stretch;background:url(tex/chev.webp) no-repeat right 9px center/17px,linear-gradient(#e0cca5,#e0cca5) no-repeat center/calc(100% - 9px) calc(100% - 9px)}
+select option{background:#f0e2bd;color:#2a1a12}
+/* маленькие рисунки: плюс, минус, вся доска, крестик, карандаш, папка, вниз, вправо */
+.ic{display:inline-block;flex:none;width:26px;height:26px;vertical-align:-7px;background:url(tex/icons.webp) calc(var(--i)*100%/7) 0/800% 100%}
+
+/* ── Стол: дерево, расписная рамка ── */
+.board{position:fixed;inset:0;z-index:1;overflow:hidden;touch-action:none}
+.wall{position:absolute;background:url(tex/wall.webp) 0 0/600px}
+.world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+.board.moving .world{will-change:transform} /* только пока доску двигают: так она едет без рывков */
+.board.panning,.board.panning .card{cursor:var(--ch)}
+.board.panning .tag{transition:none}
+.frame{position:fixed;inset:0;z-index:8;border:var(--fr) solid transparent;border-image:url(tex/frame.webp) 176 round;border-image-width:88px;pointer-events:none}
+
+/* ── Верхний лист: название дела и кнопки ── */
+.bar{position:fixed;z-index:9;left:54px;right:54px;top:44px;display:flex;align-items:center;gap:10px 9px;padding:11px 20px 12px 16px}
+.ini{display:grid;place-items:center;flex:none;width:58px;height:58px;padding-bottom:3px;font:400 37px/1 R,V,serif;color:var(--cream);text-shadow:1.5px 1.5px 0 rgba(30,16,8,.55);background:url(tex/ini.webp) 0 0/400% 100%}
+.ini.quill::before{content:"";width:36px;height:36px;margin-top:3px;background:url(tex/nav.webp) 66.667% 0/700% 100%}
+.brand{flex:1;min-width:0}
+.case{width:fit-content;min-width:60px;max-width:100%;padding:3px 8px 1px 2px;font:400 34px/1.06 T,V,serif;color:#a5281a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:var(--ct);caret-color:#8f2f22}
+.case.lead:not(:focus)::first-letter{font-size:0} /* первая буква уже стоит на плашке слева */
+.case:focus{outline:none;white-space:normal;border:0 solid;border-image:url(tex/field.webp) 22 fill/11px stretch}
+.sub{display:flex;flex-wrap:wrap;gap:0 14px;padding-left:2px;font-size:14px;line-height:1.3;color:var(--mut)}
+.tools{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+
+/* ── Нити: крашеная шерсть под листами, сверху только узел на булавке и подпись ── */
+.threads{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;z-index:1}
+.threads path{fill:none;stroke-linecap:round}
+.threads .shade{stroke:rgba(28,14,6,.30);stroke-width:5.5}
+.threads .edge{stroke:#2a1a12;stroke-width:5.5}
+.threads .yarn{stroke:#a33325;stroke-width:3.4}
+.threads .twist{stroke:#6f1d14;stroke-width:1.1;stroke-dasharray:2 7}
+.threads .hit{stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:var(--cq)}
+.tag{position:absolute;left:0;top:0;z-index:5;transition:transform .18s;padding:2px 14px 4px;border:0 solid;border-image:url(tex/tag.webp) 28 fill/10px stretch;font:400 20px/1.2 M,V,cursive;color:var(--red);white-space:nowrap;cursor:var(--cq)}
+
+/* ── Запись ──
+   .card ставит запись на место, .lift поворачивает и приподнимает её на булавке.
+   Внутри: .sh — тень, .leaf — сам лист с рваным краем, .in — то, что на листе написано */
+.card{position:absolute;left:0;top:0;z-index:3;width:200px;cursor:var(--cg);user-select:none;-webkit-user-select:none;touch-action:none}
+.card:focus-visible{outline-offset:6px}
+.lift{position:relative;transform-origin:100px 0;transform:rotate(var(--rot,0deg));transition:transform .12s}
+.card.selected,.card.dragging{z-index:6}
+.card.selected .lift,.card.dragging .lift,.card.link-source .lift{transform:translateY(-4px)}
+.card.dragging{cursor:var(--ch);will-change:transform}
+.sh{position:absolute;inset:-7px -12px -19px -10px;border:0 solid;border-image:url(tex/shadow.webp) 52 fill/26px stretch;opacity:.55;transition:transform .12s;pointer-events:none}
+.card.selected .sh,.card.dragging .sh,.card.link-source .sh{transform:translate(4px,9px) scale(1.02)}
+.leaf{position:absolute;inset:0;border:0 solid;background:url(tex/crease-1.webp) 0 0/100% 100%,#e3cb9c url(tex/paper.webp) var(--px,0) var(--py,0)/512px}
+.leaf.alt{background-image:url(tex/crease-0.webp),url(tex/paper.webp)}
+.soot{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;animation:soot .2s}
+@keyframes soot{from{opacity:0}}
+.in{position:relative;min-height:150px;padding:10px 16px 22px;display:flow-root}
+.pin,.knot{position:absolute;left:50%;background:url(tex/pins.webp) calc(var(--n)*25%) 0/500% 100%;pointer-events:none}
+.pin{z-index:3;top:-14px;width:34px;height:34px;margin-left:-17px}
+.knot{display:none;z-index:2;top:-2px;width:30px;height:30px;margin-left:-15px;--n:4}
+.card.tied .knot,.card.link-source .knot{display:block}
+.kind{display:flex;justify-content:space-between;align-items:center;height:30px;margin:0 -1px 7px -2px;font:italic 400 14px/1 V,serif;color:var(--mut)}
+.med{display:block;flex:none;width:30px;height:30px;background:url(tex/med.webp) calc(var(--m)*10%) 0/1100% 100%}
+.card h3{margin:0 0 5px;font:900 18px/1.17 V,serif;text-wrap:balance;overflow-wrap:anywhere}
+.card p{font-size:15px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+.th{float:right;width:54px;height:54px;margin:-4px -5px 2px 5px;background:url(tex/things.webp) calc(var(--c)*100%/7) calc(var(--r)*100%/5)/800% 600%}
+/* картинка, которую приложили к записи: целиком, в нарисованной рамке */
+.photo{position:relative;margin:0 0 9px}
+.photo img{display:block;width:100%;height:auto;filter:sepia(.34) saturate(.86) contrast(1.06)}
+.photo::after{content:"";position:absolute;inset:-4px;border:0 solid;border-image:url(tex/photo.webp) 48/24px stretch}
+
+/* Персонаж, Свидетель, Виновный: портрет и лента с именем */
+.face{display:block;aspect-ratio:340/208;margin:0 -1px 9px;background:url(tex/faces.webp) 0 calc(var(--f)*20%)/100% 600%}
+.card h3.ribbon{position:relative;isolation:isolate;margin:-15px -22px 12px;padding:7px 30px 8px;font-size:16px;line-height:1.1;text-align:center;color:var(--cream)}
+.ribbon::before{content:"";position:absolute;z-index:-1;left:0;right:0;top:-15%;height:154%;background:url(tex/ribbon.webp) 0 0/100% 100%}
+.card.t-witness h3.ribbon{color:var(--ink)} .t-witness .ribbon::before{background-image:url(tex/ribbon-b.webp)}
+.t-culprit .ribbon::before{background-image:url(tex/ribbon-k.webp)}
+.t-culprit .leaf{background-color:#d3b98f}
+/* Место: обрывок карты с горизонталями и складками, снизу рисунок местности */
+.t-place .leaf{background:url(tex/folds.webp) 0 0/100% 100%,url(tex/topo.webp) 0 0/200px 240px,#e0c894 url(tex/paper.webp) var(--px,0) var(--py,0)/512px}
+.t-place .in{padding-bottom:0}
+.land{display:block;height:106px;margin:3px -16px 0;background:url(tex/map.webp) 0 100%/200px auto no-repeat}
+/* Улика: мешковина со стежком и предмет */
+.t-clue .leaf{background:none;border-image:url(tex/sack.webp) 60 fill/30px round}
+.t-clue .in{padding:13px 20px 23px}
+.t-clue .kind{color:#4d3016}
+/* Событие: карта таро, сверху небо с луной или солнцем, имя на табличке */
+.t-event .leaf{inset:8px;background:linear-gradient(rgba(243,232,203,.5),rgba(243,232,203,.5)),url(tex/paper.webp) var(--px,0) var(--py,0)/512px}
+.t-event .in{min-height:340px;padding:11px 11px 16px;display:flex;flex-direction:column}
+.t-event .kind{position:absolute;z-index:1;left:17px;right:19px;top:17px;margin:0;color:var(--cream)}
+.t-event.day .kind{color:var(--ink)}
+.sky{display:block;height:172px;background:url(tex/sky.webp) 0 0/200% auto}
+.t-event.day .sky{background-position:100% 0}
+.t-event .photo{margin:0} .t-event .photo::after{display:none}
+.t-event h3{position:relative;margin:-5px -3.7px 0;padding:11px 16px 11px;border:0 solid;border-image:url(tex/plate.webp) 30 fill/10px stretch;font-size:17px;text-align:center}
+.t-event p{padding:8px 9px 0}
+.t-event .stamp{margin-left:auto;margin-right:auto}
+.rim{position:absolute;inset:0;border:0 solid;border-image:url(tex/tarot.webp) 60/20px round;pointer-events:none}
+/* Вопрос: серая бумага и большой рисованный знак */
+.t-question .leaf{background:url(tex/crease-0.webp) 0 0/100% 100%,#c4bdb0 url(tex/ash.webp) var(--px,0) var(--py,0)/512px}
+.t-question .kind{color:#4b443d}
+.ask{float:right;width:62px;height:83px;margin:-2px -6px 0 6px;background:url(tex/quest.webp) 0 0/100% 100%}
+/* Заметка: лист блокнота в линейку. Строка ровно 21 точка, поэтому буквы стоят на линейках */
+.t-note .leaf{background:url(tex/ruled.webp) 0 0/200px 210px,#e6d6af url(tex/paper.webp) var(--px,0) var(--py,0)/512px}
+.t-note .in{padding:10px 14px 46px 25px}
+.t-note .kind{margin:0 0 1px -13px}
+.t-note h3{margin:0;position:relative;top:3px;font-size:17px;line-height:21px}
+.t-note h3.hand{font:400 23px/21px M,V,cursive;color:var(--red);white-space:nowrap}
+.t-note p{position:relative;top:4px;line-height:21px}
+.wax~.blot{display:none} /* в этом углу уже сургуч */
+.blot{position:absolute;right:13px;bottom:7px;width:46px;height:40px;background:url(tex/blot.webp) 0 0/100% 100%}
+/* Показания: свиток на валиках, слова курсивом, сургуч */
+.t-testimony .leaf{inset:0 -10px;background:none;border-image:url(tex/scroll.webp) 84 0 fill/42px 0 round}
+.t-testimony .in{padding:34px 17px 42px}
+.t-testimony p{font-style:italic}
+.wax{position:absolute;width:42px;height:42px;background:url(tex/seals.webp) calc(var(--w)*25%) 0/500% 100%}
+.t-testimony .wax{right:10px;bottom:-5px}
+/* Фракция: знамя на древке */
+.t-faction .leaf{inset:0 -10px;background:none;border-image:url(tex/banner.webp) 92 0 116 fill/46px 0 58px round}
+.t-faction .sh{bottom:12px}
+.t-faction .in{padding:33px 17px 58px;color:var(--cream)}
+.t-faction .kind{color:#e0cfa4}
+.t-faction .stamp{z-index:0;margin-left:3px}
+.t-faction .stamp::before{content:"";position:absolute;z-index:-1;inset:-5px -9px;border:0 solid;border-image:url(tex/tag.webp) 28 fill/12px stretch} /* на тёмном сукне оттиск не виден, поэтому он стоит на пришитом ярлыке */
+/* Слух: оборванный клочок с вороном */
+.t-rumor .in{padding-bottom:12px}
+.raven{display:block;height:79px;margin:4px 0 0 6px;background:url(tex/raven.webp) 0 0/150px 79px no-repeat}
+
+/* Печать: оттиск краской. Картинка одна на все печати, у каждой своя полоса в ней */
+.stamp{display:block;position:relative;width:171px;height:37px;margin:9px auto 0 -1px;transform:rotate(-3deg);background:url(tex/stamps.webp) 0 0/171px 275px no-repeat}
+.stamp b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} /* слово есть для чтения с экрана, глазами читается оттиск */
+.st-solid{width:109px;background-position:0 -37px;transform:rotate(-4deg)}
+.st-dashed{width:115px;height:36px;background-position:0 -74px;transform:rotate(3deg)}
+.st-bandage{width:136px;height:50px;background-position:0 -110px;transform:rotate(-2deg)}
+.st-mourning{width:124px;background-position:0 -160px;transform:none}
+.st-round{width:140px;height:42px;background-position:0 -197px;transform:rotate(-5deg)}
+.st-crossed{width:155px;height:36px;background-position:0 -239px;transform:rotate(-2deg)}
+.st-round+.wax{right:-4px;bottom:-10px;z-index:2}
+/* незнакомая печать (из старого свитка): простая красная рамка и живое слово с пробелами краски */
+.st-plain{width:fit-content;height:auto;max-width:100%;padding:5px 12px 7px;background:none;border:0 solid;border-image:url(tex/st-frame.webp) 36/12px stretch}
+.st-plain b{position:static;width:auto;height:auto;clip-path:none;font:900 16px/1.15 V,serif;color:transparent;background:url(tex/inkred.webp) 30% 20%/256px;-webkit-background-clip:text;background-clip:text}
+
+.actions{position:absolute;left:-36px;right:-36px;top:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding-top:9px}
+.actions.above{top:auto;bottom:100%;padding:0 0 20px}
+.actions .b{min-height:38px;padding:5px 14px 8px;font-size:15px}
+
+/* Режим нити: над доской игла, над нитью ножницы */
+.board.linking,.board.linking .card{cursor:var(--cn)}
+.board.linking .hit,.board.linking .tag{cursor:var(--cx)}
+.board.linking.panning{cursor:var(--ch)}
+@media (hover:hover){
+  .board.linking .hit{stroke-width:9}
+  .board.linking .hit:hover{stroke:rgba(244,230,194,.45)}
+}
+
+/* ── Кнопки масштаба ── */
+.zoom{position:fixed;z-index:7;right:calc(var(--fr) + 12px);bottom:calc(var(--fr) + 12px);display:flex;flex-direction:column;gap:6px}
+.zoom .b{width:44px;height:44px;padding:0 0 3px;display:grid;place-items:center}
+
+/* ── Красный язычок «Доски»: выглядывает из-под рамки ── */
+.side-tab{position:fixed;z-index:7;left:calc(var(--fr) - 6px);top:calc(var(--bar) + 28px);width:56px;height:128px;padding:0 6px 0 0;border:0;background:url(tex/sidetab.webp) 0 0/100% 100%;font:400 25px/1 M,V,cursive;color:var(--cream);text-shadow:1px 1px 0 rgba(30,16,8,.45)}
+.side-tab span{display:grid;place-items:center;width:100%;height:100%;writing-mode:vertical-rl;transform:rotate(180deg)} /* буквы снизу вверх, как на корешке книги */
+.side-tab:hover{transform:translateX(6px)}
+@keyframes tug{0%{transform:translateX(0)} 65%{transform:translateX(5px)} 100%{transform:translateX(6px)}}
+
+/* ── Черновой вид для шага 3: окна, список досок, подсказка, баннер, пустая доска ── */
+.sidebar{position:fixed;z-index:9;left:calc(var(--fr) + 8px);top:calc(var(--bar) + 12px);bottom:calc(var(--fr) + 10px);width:min(312px,84vw);padding:14px 14px 16px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.sidebar:not([hidden])~.side-tab{z-index:9;left:calc(var(--fr) + min(312px,84vw))}
+.side-head{display:flex;align-items:center;justify-content:space-between}
+.side-head b{font:900 22px/1.1 V,serif}
+.side-head .b,.board-item>.b,.folder-item>.b{min-height:40px;min-width:40px;padding:3px 7px 6px}
+.side-actions{display:flex;gap:6px} .side-actions .b{flex:1;padding-left:8px;padding-right:8px}
+.board-list{list-style:none;padding:0;display:flex;flex-direction:column;gap:5px}
+.board-item,.folder-item{display:flex;gap:3px;align-items:center}
+.board-item.in-folder{margin-left:14px}
+.board-open,.folder-head{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;padding:6px 10px 8px;border:0 solid;background:none;text-align:left}
+.board-open{border-image:url(tex/tag.webp) 28 fill/10px stretch}
+.board-item.current .board-open{border-image-source:url(tex/btn-o.webp);border-image-slice:34 fill;border-image-width:14px}
+.folder-head{flex-direction:row;align-items:center;gap:6px;padding:4px 2px}
+.folder-text{display:flex;flex-direction:column;min-width:0}
+.board-name,.folder-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;line-height:1.25}
+.board-meta,.folder-count{font-size:14px;line-height:1.25;color:var(--mut)}
+.board-caption{margin-top:5px;font-weight:700;color:var(--indigo)}
+.pin-icon{display:block;width:26px;height:26px;background:url(tex/pins.webp) 25% 0/500% 100%;opacity:.38;filter:grayscale(1)}
+[aria-pressed="true"]>.pin-icon{opacity:1;filter:none}
+.move-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-left:14px;font-size:14px;color:var(--mut)}
+.move-row .b{min-height:34px;padding:3px 12px 6px;font-size:14px}
+.banner{position:fixed;z-index:9;left:50%;bottom:calc(var(--fr) + 12px);transform:translateX(-50%);display:none;align-items:center;gap:14px;width:max-content;max-width:calc(100% - 100px);padding:9px 12px 9px 20px;line-height:1.3}
+.banner.show{display:flex}
+.hint{position:fixed;z-index:9;left:calc(var(--fr) + 14px);bottom:calc(var(--fr) + 14px);max-width:min(360px,calc(100% - 130px));padding:13px 18px 15px;font-size:15.5px;line-height:1.38}
+.hint b{display:block;margin-bottom:4px;font:900 19px/1.2 V,serif}
+.hint .b{margin-top:9px}
+.empty{position:fixed;z-index:2;left:50%;top:52%;transform:translate(-50%,-50%);width:min(380px,calc(100% - 110px));padding:20px 26px 22px;text-align:center}
+.modal{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:15px;background:rgba(26,14,8,.62)}
+.modal.show{display:flex}
+.sheet{width:min(620px,100%);max-height:100%;overflow:auto;padding:22px 30px 20px;border:7px solid transparent;background:#dcc291 url(tex/paper.webp) 0 0/512px padding-box;border-image:url(tex/panel.webp) 110 round;border-image-width:55px}
+.sheet h2{margin-bottom:13px;font:900 27px/1.08 V,serif}
+.sheet p{margin-bottom:11px}
+.sheet hr{height:20px;margin:12px 0;border:0;background:url(tex/rule.webp) center/280px 20px no-repeat}
+.field{display:grid;gap:4px;margin-bottom:12px}
+.lbl{font-weight:700}
+.sheet textarea{min-height:110px;resize:vertical;line-height:1.4}
+.sheet textarea.code{font-size:14px;line-height:1.3}
+.types{display:flex;flex-wrap:wrap;gap:5px}
+.types input{position:absolute;opacity:0;pointer-events:none}
+.types label{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:3px 12px 5px 7px;border:0 solid;border-image:url(tex/tag.webp) 28 fill/10px stretch;font-weight:700;font-size:15px;cursor:var(--cb)}
+.types input:checked+label{border-image:url(tex/btn-o.webp) 34 fill/14px stretch}
+.types input:focus-visible+label{outline:3px solid var(--indigo);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:8px}
+.row.left{justify-content:flex-start;margin-top:2px}
+.file{display:inline-flex;align-items:center;cursor:var(--cb)}
+.sheet .note{margin:0;font-size:14px;color:var(--mut)}
+.imgprev{display:block;max-width:150px;max-height:200px;filter:sepia(.34) saturate(.86) contrast(1.06)}
+
+/* телефон: доводка на шаге 3, здесь только чтобы ничего не ломалось */
+@media (max-width:760px),(max-height:520px){
+  :root{--fr:0px}
+  .frame{display:none}
+  .bar{left:4px;right:4px;top:4px;flex-wrap:wrap;padding:7px 12px 9px}
+  .ini{width:44px;height:44px;font-size:28px}
+  .case{font-size:25px}
+  .tools{width:100%} .tools .b{flex:1}
+}
+@media (prefers-reduced-motion:no-preference){
+  .side-tab{transition:transform .15s ease}
+  .side-tab:hover{animation:tug .15s ease-out}
+}
+@media (prefers-reduced-motion:reduce){.lift,.sh,.b{transition:none} .soot{animation:none}}
+</style>
+</head>
+<body>
+
+<!-- Верхний лист: буквица, название дела, состояние сохранения, кнопки -->
+<header id="bar" class="bar panel">
+  <span id="ini" class="ini" aria-hidden="true"></span>
+  <div class="brand">
+    <div id="case" class="case" contenteditable="true" spellcheck="false" role="textbox" aria-label="Название дела"></div>
+    <div class="sub"><span>доска расследований · v0</span><span id="status" aria-live="polite"></span></div>
+  </div>
+  <div class="tools">
+    <button id="addBtn" class="b r" type="button">+ Запись</button>
+    <button id="linkBtn" class="b" type="button" aria-pressed="false" title="Или зажми клавишу Н, или подержи запись">Нить</button>
+    <button id="scrollBtn" class="b" type="button">Свиток</button>
+  </div>
+</header>
+
+<aside id="sidebar" class="sidebar panel" aria-label="Список досок" hidden>
+  <div class="side-head">
+    <b>Доски</b>
+    <button id="sideClose" class="b" type="button" aria-label="Закрыть список досок"><i class="ic" style="--i:3"></i></button>
+  </div>
+  <div class="side-actions">
+    <button id="newBoardBtn" class="b r" type="button">+ Новая доска</button>
+    <button id="newFolderBtn" class="b" type="button">+ Папка</button>
+  </div>
+  <ul id="boardList" class="board-list"></ul>
+</aside>
+<button id="boardsBtn" class="side-tab" type="button" aria-expanded="false" aria-controls="sidebar"><span>Доски</span></button>
+
+<main id="board" class="board" aria-label="Доска">
+  <div id="world" class="world">
+    <div id="wall" class="wall"></div>
+    <svg id="threads" class="threads" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g id="shadeLayer" transform="translate(2 5)"></g><g id="threadLayer"></g></svg>
+    <div id="cards"></div>
+    <div id="tags"></div>
+  </div>
+  <div id="empty" class="empty panel" hidden>Доска пуста. Нажми «+ Запись», чтобы приколоть первую улику.</div>
+  <div id="banner" class="banner panel small" role="status">
+    <span id="bannerText"></span>
+    <button id="bannerCancel" class="b" type="button">Готово</button>
+  </div>
+  <div id="hint" class="hint panel small" hidden>
+    <b>Как пользоваться</b>
+    Перетаскивай записи. Одно нажатие на запись открывает действия, двойное — правку. Чтобы тянуть нити, подержи запись или зажми клавишу Н. Масштаб: колёсико мыши или два пальца.
+    <br><button id="hintOk" class="b" type="button">Понятно</button>
+  </div>
+  <div class="zoom">
+    <button id="zoomIn" class="b" type="button" aria-label="Приблизить"><i class="ic" style="--i:0"></i></button>
+    <button id="zoomOut" class="b" type="button" aria-label="Отдалить"><i class="ic" style="--i:1"></i></button>
+    <button id="zoomFit" class="b" type="button" aria-label="Показать всю доску" title="Показать всю доску"><i class="ic" style="--i:2"></i></button>
+  </div>
+</main>
+<i class="frame"></i>
+
+<!-- Окно: запись -->
+<div id="cardModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="cardModalTitle">
+  <form id="cardForm" class="sheet">
+    <h2 id="cardModalTitle">Новая запись</h2>
+    <div class="field">
+      <span class="lbl">Что это</span>
+      <div id="typeChips" class="types"></div>
+    </div>
+    <div class="field">
+      <label class="lbl" for="fTitle">Заголовок</label>
+      <input id="fTitle" type="text" maxlength="120" autocomplete="off" placeholder="Например: Ирма, вдова мельника">
+    </div>
+    <div class="field">
+      <label class="lbl" for="fText">Что известно</label>
+      <textarea id="fText" maxlength="2000" placeholder="Что видели, что сказали, что не сходится…"></textarea>
+    </div>
+    <div class="field imgfield">
+      <span class="lbl">Картинка</span>
+      <img id="fImgPreview" class="imgprev" alt="Выбранная картинка" hidden>
+      <div class="row left">
+        <button id="fImgPick" type="button" class="b">Выбрать картинку…</button>
+        <button id="fImgClear" type="button" class="b" hidden>Убрать картинку</button>
+      </div>
+      <input id="fImg" type="file" accept="image/*" hidden>
+      <p id="fImgMsg" class="note" aria-live="polite"></p>
+    </div>
+    <div class="field">
+      <label class="lbl" for="fStamp">Печать</label>
+      <select id="fStamp"></select>
+    </div>
+    <div class="row">
+      <button type="button" class="b" data-close>Отмена</button>
+      <button type="submit" class="b r">Приколоть</button>
+    </div>
+  </form>
+</div>
+
+<!-- Окно: нить -->
+<div id="threadModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="threadModalTitle">
+  <form id="threadForm" class="sheet">
+    <h2 id="threadModalTitle">Нить</h2>
+    <p id="threadEnds"></p>
+    <div class="field">
+      <label class="lbl" for="fLabel">Подпись на нити</label>
+      <input id="fLabel" type="text" maxlength="60" autocomplete="off" placeholder="Например: видела последней">
+    </div>
+    <div class="row">
+      <button id="cutBtn" type="button" class="b danger">Перерезать нить</button>
+      <button type="button" class="b" data-close>Отмена</button>
+      <button type="submit" class="b r">Сохранить</button>
+    </div>
+  </form>
+</div>
+
+<!-- Окно: свиток (перенос доски) -->
+<div id="scrollModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="scrollModalTitle">
+  <div class="sheet">
+    <h2 id="scrollModalTitle">Свиток доски</h2>
+    <p>Доска сохраняется сама, но только в этом браузере. Чтобы перенести её на другое устройство или показать мастеру, скопируй свиток и вставь его там.</p>
+    <div class="field">
+      <label class="lbl" for="exportText">Свиток этой доски</label>
+      <textarea id="exportText" class="code" readonly></textarea>
+    </div>
+    <div class="row left">
+      <button id="copyBtn" type="button" class="b r">Скопировать свиток</button>
+    </div>
+    <hr>
+    <div class="field">
+      <label class="lbl" for="importText">Вставить свиток (заменит текущую доску)</label>
+      <textarea id="importText" class="code" placeholder="Вставь сюда скопированный свиток"></textarea>
+    </div>
+    <div class="row left">
+      <button id="importBtn" type="button" class="b">Загрузить из текста</button>
+      <label class="b file" for="importFile">Выбрать файл…</label>
+      <input id="importFile" type="file" accept=".json,.txt,application/json,text/plain" hidden>
+    </div>
+    <p id="importMsg" class="note" aria-live="polite"></p>
+    <hr>
+    <div class="row left">
+      <button id="sharedBtn" type="button" class="b">Загрузить общую доску</button>
+      <button id="demoBtn" type="button" class="b">Вернуть пример</button>
+      <button id="clearBtn" type="button" class="b danger">Очистить доску</button>
+    </div>
+    <div class="row">
+      <button type="button" class="b" data-close>Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── Износ бумаги ──
+   Приём из папки стиля (tools/wear-note.js), здесь только то, что нужно отдельному листу.
+   Для каждой записи считается свой неровный край: сколы, надрывы, подпалина, обрезанные углы.
+   Рисунок края зависит от «зерна» — id записи, поэтому у одной и той же записи он всегда одинаковый. */
+const Wear = (() => {
+  const random = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const seedOf = s => [...String(s)].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 5381);
+  const wave = (R, step) => { const v = Array.from({ length:512 }, R); return x => { x = x/step + 512; const i = Math.floor(x), f = x - i, k = f*f*(3 - 2*f); return v[i & 511]*(1 - k) + v[(i + 1) & 511]*k; }; };
+  const ready = new Map(); // уже посчитанные края: «ширина|высота|зерно|сила» → край
+
+  /* Считает край листа w×h. hard — сколько износа (0…1). Возвращает { cp: контур для clip-path, ink: мазки копоти } */
+  function make(w, h, seed, hard){
+    const key = [w, h, seed, hard].join('|'); if (ready.has(key)) return ready.get(key);
+    const small = Math.min(1, Math.max(w, h)/560), tall = Math.max(1, Math.round(h/700));
+    const R = random(seedOf(seed) + 7), a = wave(R, 74), b = wave(R, 19), c = wave(R, 6), pick = l => l[Math.floor(R()*l.length)];
+    // следы на сторонах (t верх, r право, b низ, l лево): [где, полширины, глубина, вид]
+    const len = { t:w, r:h, b:w, l:h }, marks = { t:[], r:[], b:[], l:[] };
+    const mark = (side, kind, n) => { while (n-- > 0){ const x = len[side]*(.12 + .76*R()); marks[side].push(kind === 'tear' ? [x, (4 + 5*R())*small, (12 + 17*R())*hard, kind] : kind === 'burn' ? [x, (34 + 52*R())*small, (8 + 13*R())*hard, kind] : [x, (10 + 16*R())*small, (3.5 + 5*R())*hard, kind]); } };
+    mark('r', 'chip', 3*tall); mark('t', 'chip', 2); mark('b', 'chip', 2); mark('l', 'chip', 3*tall);
+    mark('r', 'tear', tall); mark(pick(['t','b']), 'tear', 1);
+    const depth = (side, x, off) => {
+      let d = (.5 + 2.6*a(x + off) + 1.3*b(x + off) + .9*c(x + off))*hard, hot = 0;
+      for (const [m, z, p, kind] of marks[side]){ const u = (x - m)/z; if (Math.abs(u) >= 1) continue; if (kind === 'tear') d += p*(1 - Math.abs(u))**1.25; else { d += p*Math.sqrt(1 - u*u)*(.72 + .5*b(x*1.7 + off)); if (kind === 'burn') hot = 1; } }
+      return [d, hot];
+    };
+    // углы: срезан, обожжён или просто стёрт; верхние не горят, там медальон и название типа
+    const corner = low => { const t = pick(low ? ['cut','burn','worn'] : ['cut','worn']), s = low ? 12 : 26; const [x, y] = t === 'cut' ? [16 + s*R(), 14 + s*R()] : t === 'burn' ? [30 + 30*R(), 28 + 30*R()] : [6 + 7*R(), 6 + 7*R()]; return { t, x:x*small, y:y*small }; };
+    const cor = { tl:corner(0), tr:corner(0), br:corner(1), bl:corner(1) };
+    // огонь тронул лист в одном месте: или нижний угол, или нижний край. Иначе копоть закроет печать и последние строки
+    if (cor.br.t === 'burn' && cor.bl.t === 'burn') cor[pick(['br','bl'])] = { t:'worn', x:9*small, y:9*small };
+    if (cor.br.t !== 'burn' && cor.bl.t !== 'burn') mark('b', 'burn', 1);
+    if (hard >= .7){ mark('l', 'tear', 1); mark('b', 'tear', 2); mark('t', 'chip', 2); mark('r', 'chip', 2); } // потрёпанный лист: больше надрывов
+    const walk = (side, off, at) => { const n = Math.ceil(len[side]/5), out = []; for (let q = 0; q <= n; q++){ const x = len[side]*q/n, [d, hot] = depth(side, x, off); out.push([...at(x, d), hot]); } return out; };
+    const edge = [...walk('t', 0, (x, d) => [x, d]), ...walk('r', 900, (y, d) => [w - d, y]), ...walk('b', 1800, (x, d) => [x, h - d]).reverse(), ...walk('l', 2700, (y, d) => [d, y]).reverse()];
+    const Z = []; let was = '';
+    for (const [x, y, hot] of edge){
+      let hit = ''; for (const k in cor){ const g = cor[k], X = k[1] === 'l' ? x : w - x, Y = k[0] === 't' ? y : h - y; if (g.t === 'burn' ? (X/g.x)**2 + (Y/g.y)**2 < 1 : X/g.x + Y/g.y < 1) hit = k; }
+      if (!hit){ was = ''; Z.push([x, y, hot]); continue; }
+      if (was === hit) continue;
+      was = hit; const g = cor[hit], turn = hit === 'tr' || hit === 'bl', burnt = g.t === 'burn';
+      for (let j = 0; j <= 12; j++){ const u = turn ? j/12 : 1 - j/12, t = u*Math.PI/2, wob = (R() - .5)*(burnt ? 7 : 2.6), sx = Math.max(0, (burnt ? g.x*Math.cos(t) : g.x*(1 - u)) + wob), sy = Math.max(0, (burnt ? g.y*Math.sin(t) : g.y*u) + wob); Z.push([hit[1] === 'l' ? sx : w - sx, hit[0] === 't' ? sy : h - sy, burnt ? 1 : 0]); }
+    }
+    const line = l => 'M' + l.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L'), path = line(Z) + 'Z', burns = []; let run = null;
+    for (const p of Z){ if (p[2]) (run = run || []).push(p); else if (run){ burns.push(run); run = null; } } if (run) burns.push(run);
+    // копоть: много широких прозрачных мазков вдоль края, без размытия
+    const thin = .35 + .65*Math.min(1, hard), s = (p, col, al, k) => [p, col, al, k > 10 ? k*thin : k], mix = t => 'rgb(' + [[116,28],[74,13],[36,6]].map(([p, q]) => Math.round(p*(1 - t) + q*t)).join(',') + ')';
+    const ink = [44, 36, 28.5, 22, 16, 11].map(k => s(path, '#7d5128', .052, k)); ink.push(s(path, '#fff0cc', .42, 6.5));
+    const e = burns.filter(l => l.length > 2).map(line).join('');
+    if (e){ for (let q = 0; q < 15; q++){ const t = q/14; ink.push(s(e, mix(Math.min(1, t*1.15)), .055 + .15*t*t, 70*(1 - t)**1.25 + 12)); } ink.push(s(e, '#170b05', .8, 9.5)); }
+    ink.push(s(path, '#3a2212', .95, 2.7));
+    const o = { w, h, cp:`path("${path}")`, ink }; if (ready.size > 400) ready.clear(); ready.set(key, o); return o;
+  }
+
+  /* Копоть рисуется в картинку по одной записи за раз, в свободную минуту и только когда ничего не двигают */
+  const sharp = () => Math.min(2, Math.max(1.5, self.devicePixelRatio || 1)), jobs = []; let busy = false;
+  const later = f => self.requestIdleCallback ? requestIdleCallback(f, { timeout:500 }) : setTimeout(f, 30);
+  const next = rest => { if (document.hidden || document.querySelector('.moving,.dragging')){ setTimeout(() => later(next), 200); return; } do { const j = jobs.shift(); if (j) j(); } while (jobs.length && rest && rest.timeRemaining && rest.timeRemaining() > 7); if (jobs.length) later(next); else busy = false; };
+  const bake = o => o.job = o.job || new Promise(done => { jobs.push(() => {
+    const d = sharp(), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently:true }); c.width = Math.round(o.w*d); c.height = Math.round(o.h*d); if (!g || !c.toBlob) return done();
+    g.scale(c.width/o.w, c.height/o.h); g.lineJoin = g.lineCap = 'round'; const P = new Map();
+    for (const [p, col, al, k] of o.ink){ if (!P.has(p)) P.set(p, new Path2D(p)); g.globalAlpha = al; g.strokeStyle = col; g.lineWidth = k; g.stroke(P.get(p)); }
+    c.toBlob(async blob => { if (!blob) return done(); const url = URL.createObjectURL(blob), i = new Image(); i.src = url; try { await i.decode(); o.url = url; } catch (_) {} done(); });
+  }); if (!busy){ busy = true; later(next); } });
+  const show = (leaf, o) => { let i = leaf.querySelector('.soot'); if (!i){ i = new Image(); i.className = 'soot'; i.alt = ''; i.draggable = false; i.decoding = 'sync'; leaf.append(i); } if (i.src !== o.url) i.src = o.url; };
+  /* Одеть лист: сначала сразу обрезать край, потом, когда нарисуется, положить копоть */
+  function dress(leaf){
+    const w = leaf.offsetWidth, h = leaf.offsetHeight; if (!w || !h) return;
+    const o = make(w, h, leaf.dataset.seed, +leaf.dataset.hard); if (leaf.worn === o) return;
+    leaf.worn = o; leaf.style.clipPath = o.cp;
+    if (o.url) show(leaf, o); else { const old = leaf.querySelector('.soot'); if (old) old.remove(); bake(o).then(() => { if (leaf.worn === o && o.url && leaf.isConnected) show(leaf, o); }); }
+  }
+  return { dress };
+})();
+</script>
+
+<script>
+(function(){
+'use strict';
+
+/* ── Настройки ──────────────────────────────────────────
+   Типы записей. Чтобы добавить новый тип, допиши строку сюда:
+   он сам появится и в окне записи, и на доске. */
+const TYPES = {
+  person:   { label:'Персонаж',  med:0,  pin:1 },
+  witness:  { label:'Свидетель', med:1,  pin:2 },
+  testimony:{ label:'Показания', med:2,  pin:1 },
+  culprit:  { label:'Виновный',  med:3,  pin:1, wear:.75 },
+  place:    { label:'Место',     med:4,  pin:3, wear:.6 },
+  clue:     { label:'Улика',     med:5,  pin:0 },
+  event:    { label:'Событие',   med:6,  pin:2 },
+  question: { label:'Вопрос',    med:7,  pin:2 },
+  faction:  { label:'Фракция',   med:8,  pin:0 },
+  rumor:    { label:'Слух',      med:9,  pin:3, wear:.9 },
+  note:     { label:'Заметка',   med:10, pin:0, wear:.4 }
+};
+/* med — номер медальона в tex/med.webp, pin — булавка в tex/pins.webp: 0 золотая, 1 красная, 2 синяя, 3 зелёная,
+   wear — сколько износа у бумаги (обычно .5). Как выглядит сам лист, решает класс .t-… в стилях выше. */
+/* Мешковина, карта таро, свиток и знамя нарисованы целиком, вместе с краем: обрезать их не нужно */
+const OWN_EDGE = ['clue','event','testimony','faction'];
+
+/* Печати: справа — класс оттиска (.st-… в стилях). В записи хранится только само слово. */
+const STAMPS = {
+  'Подозреваемый':'double', 'Важно':'solid', 'Пропал':'dashed', 'В тяжёлом состоянии':'bandage',
+  'Мёртв':'mourning', 'Раскрыто':'round', 'Ложный след':'crossed'
+};
+
+/* Какой предмет нарисовать на улике: он подбирается по словам заголовка. Слева — место рисунка в tex/things.webp
+   (8 в ряду, счёт с нуля), справа — с чего начинается слово. Порядок и слова — из листа персонажа. */
+const THINGS = [[0,'сундук ларец'],[1,'палоч жезл'],[2,'амулет кулон медальон талисман ожерель подвеск'],[3,'ламп джин'],[4,'повязк обруч диадем'],[5,'табакер шкатул короб'],[6,'сосуд кров колб пробир'],[7,'паспорт удостовер документ пропуск'],
+  [8,'платок платк ткан флаг знамя'],[9,'рубин гранат'],[10,'сапфир алмаз бриллиант'],[11,'изумруд нефрит'],[12,'аметист кристал'],[13,'зель эликсир микстур'],[14,'вода воды'],[15,'яд противояд кислот отрав'],
+  [16,'меч сабл рапир шпаг клинок'],[17,'кинжал нож стилет дротик'],[18,'топор секир алебард'],[19,'посох'],[20,'лук арбалет стрел колчан болт'],[21,'щит'],[22,'доспех брон кирас кольчуг латы'],[23,'шлем шапк маск'],
+  [24,'сапог ботин обув след'],[25,'кольц перстен перстн'],[26,'свит договор контракт'],[27,'книг том фолиант дневник гримуар кодекс'],[28,'ключ отмычк'],[29,'карт'],[30,'факел фонар'],[31,'еда мяс рацион хлеб паёк сыр'],
+  [32,'верёв верев канат цеп'],[33,'мешо кошел сумк рюкзак пыл порош монет золот'],[34,'трав цвет корен лист семя семен'],[35,'череп кост зуб прах'],[36,'шар сфер глаз око'],[37,'письм запис конверт приглаш'],[38,'инструмент молот наковал набор подков'],[39,'арф лют лир флейт скрип'],
+  [40,'рог'],[41,'корон тиар'],[42,'свеч'],[43,'кружк пиво вино эль бутыл'],[44,'плащ манти накидк роб'],[45,'перо перь чернил'],[46,'часы часов песоч'],[47,'компас']];
+/* Силуэт вместо портрета, если у персонажа нет картинки: 0 капюшон, 1 шляпа, 2 платок, 3 шлем */
+const FACES = [[2,'вдов жена жену женщин девушк девочк мать дочь сестр бабк баба старух тётк госпож леди дама княгин королев принцесс графин баронесс служанк ведьм знахарк травниц жриц трактирщиц торговк'],
+  [3,'страж капитан солдат рыцар воин сержант гвард латник дозорн наёмник'],[0,'жрец монах брат отец культ маг колдун чароде волшебник отшельник вор убийц'],[1,'кузнец трактирщик торгов купец фермер мельник охотник пастух бард хозяин']];
+const stampOf = name => Object.keys(STAMPS).includes(name) ? STAMPS[name] : null; // незнакомая печать — null, рисуем её простой красной
+const STORE_KEY = 'dnd-investigation-board-v1';   // старый формат: одна доска (переносится в библиотеку)
+const LIB_KEY = 'dnd-investigation-boards-v2';     // новый формат: библиотека из многих досок
+const SHARED_URL = 'board.json'; // общая доска для всей партии, лежит рядом с index.html
+const HINT_KEY = 'dnd-investigation-board-hint-seen';
+const CARD_W = 200, WALL = 600, MIN_S = 0.2, MAX_S = 2.5; // WALL — сторона картинки дерева
+const IMG_W = 300, IMG_H = 400; // картинки записей уменьшаются до этого размера, чтобы влезать в сохранение браузера
+
+/* ── Пример дела ── */
+function demoBoard(){
+  return {
+    title:'Дело о пропавшем кузнеце · Вороний Брод',
+    cards:[
+      { id:'tavern', type:'place',    x:0,    y:0,   stamp:'', title:'Таверна «Хромой гусь»', text:'Хозяин Борс клянётся, что Гаррет пил в долг. Комната наверху всегда заперта.' },
+      { id:'moon',   type:'event',    x:750,  y:0,   stamp:'', title:'Ночь новолуния', text:'Гаррет пропал в новолуние. Год назад в ту же ночь исчез пастух.' },
+      { id:'sign',   type:'clue',     x:1140, y:0,   stamp:'Важно', title:'Знак на двери кузни', text:'Три когтя в круге, выжжены. Жрец побледнел, увидев рисунок.' },
+      { id:'irma',   type:'person',   x:240,  y:335,  stamp:'Подозреваемый', title:'Ирма, вдова мельника', text:'Видела Гаррета последней: шёл к старому броду с фонарём. Нервничает, когда спрашивают о долге.' },
+      { id:'garret', type:'person',   x:645,  y:375,  stamp:'Пропал', title:'Гаррет Кривая Подкова', text:'Кузнец Вороньего Брода. Пропал три ночи назад. Дверь кузни заперта изнутри.' },
+      { id:'anselm', type:'person',   x:1140, y:440, stamp:'', title:'Брат Ансельм, жрец', text:'Узнал знак, но молчит. По ночам ходит в сторону болот.' },
+      { id:'debt',   type:'question', x:0,    y:548, stamp:'', title:'Кому Гаррет был должен?', text:'Борсу? Ирме? Или кому-то за болотами?' },
+      { id:'hammer', type:'clue',     x:385,  y:10, stamp:'', title:'Молот в болотной тине', text:'Найден у мельничного колеса. Тина болотная, а не речная.' },
+      { id:'plan',   type:'note',     x:893,  y:522, stamp:'', title:'Что проверить', text:'Обойти болото до темноты. Спросить Борса про запертую комнату.' }
+    ],
+    links:[
+      { id:'l1', from:'irma',   to:'garret', label:'видела последней' },
+      { id:'l2', from:'hammer', to:'garret', label:'его молот' },
+      { id:'l3', from:'hammer', to:'irma',   label:'у её мельницы' },
+      { id:'l4', from:'sign',   to:'anselm', label:'узнал знак' },
+      { id:'l5', from:'sign',   to:'moon',   label:'' },
+      { id:'l6', from:'moon',   to:'garret', label:'' },
+      { id:'l7', from:'tavern', to:'debt',   label:'пил в долг' },
+      { id:'l8', from:'debt',   to:'irma',   label:'долг?' },
+      { id:'l9', from:'anselm', to:'hammer', label:'болота' }
+    ]
+  };
+}
+
+/* ── Помощники ── */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const uid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const cleanId = v => String(v == null ? '' : v).replace(/[^\w-]/g,'').slice(0,40);
+const num = (v,d) => (typeof v === 'number' && isFinite(v)) ? v : d;
+const cleanImg = v => (typeof v === 'string' && v.length < 400000 && /^data:image\/(jpeg|png|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) ? v : '';
+function plural(n, one, few, many){ const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; }
+/* Создать узел страницы: тег, класс и, если нужно, текст. */
+function node(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+const icon = i => { const e = node('i', 'ic'); e.style.setProperty('--i', i); e.setAttribute('aria-hidden', 'true'); return e; };      // маленький рисунок из tex/icons.webp
+const med = t => { const e = node('i', 'med'); e.style.setProperty('--m', t.med); e.setAttribute('aria-hidden', 'true'); return e; };   // медальон типа
+const hash = s => { let h = 7; for (const ch of String(s)) h = (h*33 + ch.charCodeAt(0)) >>> 0; return h; };                           // слово → число, всегда одно и то же
+/* Ищет в тексте первое слово, которое начинается так же, как одно из слов таблицы. Короткие (до 3 букв) сверяет строже, чтобы «лук» не нашёлся в «лукавый». */
+function byWords(text, table){
+  for (const w of String(text).toLowerCase().match(/[а-яёa-z]+/g) || [])
+    for (const [val, words] of table)
+      if (words.split(' ').some(s => w.startsWith(s) && (s.length > 3 || w.length < s.length + 3))) return val;
+  return null;
+}
+function rotFor(id){ let h = 0; for (const ch of String(id)) h = (h*31 + ch.charCodeAt(0)) | 0; return ((Math.abs(h) % 50) - 25) / 10; }
+
+/* Проверяет и чинит данные доски (из браузера или из свитка). */
+function normalize(data){
+  if (!data || typeof data !== 'object' || !Array.isArray(data.cards)) throw new Error('В свитке не нашлось записей.');
+  const ids = new Set(), cards = [];
+  for (const raw of data.cards){
+    if (!raw || typeof raw !== 'object') continue;
+    let id = cleanId(raw.id) || uid();
+    while (ids.has(id)) id = uid();
+    ids.add(id);
+    cards.push({
+      id,
+      type: TYPES[raw.type] ? raw.type : 'note',
+      title: String(raw.title == null ? '' : raw.title).slice(0,120),
+      text: String(raw.text == null ? '' : raw.text).slice(0,2000),
+      stamp: String(raw.stamp == null ? '' : raw.stamp).slice(0,24),
+      img: cleanImg(raw.img), // в старых досках картинок нет — тогда просто пусто
+      x: Math.round(num(raw.x, 0)), y: Math.round(num(raw.y, 0)),
+      rot: num(raw.rot, rotFor(id))
+    });
+  }
+  const links = [], seen = new Set();
+  for (const l of (Array.isArray(data.links) ? data.links : [])){
+    if (!l) continue;
+    const from = cleanId(l.from), to = cleanId(l.to);
+    const key = [from,to].sort().join('|');
+    if (!ids.has(from) || !ids.has(to) || from === to || seen.has(key)) continue;
+    seen.add(key);
+    links.push({ id: cleanId(l.id) || uid(), from, to, label: String(l.label == null ? '' : l.label).slice(0,60) });
+  }
+  return { title: String(data.title || 'Новое дело').slice(0,100), cards, links };
+}
+
+function loadSaved(){
+  try { const raw = localStorage.getItem(STORE_KEY); if (raw) return normalize(JSON.parse(raw)); } catch (_) {}
+  return null;
+}
+
+/* Библиотека досок: { current: id открытой доски, folders: [{ id, name, open }], boards: [{ id, shared, pinned, folder, title, cards, links }] }.
+   shared: true — это копия общей доски из board.json (такая доска может быть только одна).
+   pinned: true — доска закреплена наверху списка.
+   folder — id папки, в которой лежит доска ('' — без папки). У папки open: true — раскрыта, false — свёрнута. */
+const newBoardEntry = () => ({ id: uid(), shared: false, pinned: false, folder: '', title: 'Новое дело', cards: [], links: [] });
+function normalizeLib(data){
+  // сначала папки — чтобы потом у каждой доски проверить, что её папка существует
+  const folders = [], fids = new Set();
+  for (const raw of (data && Array.isArray(data.folders) ? data.folders : [])){ // в старых библиотеках папок нет — будет пустой список
+    if (!raw || typeof raw !== 'object') continue;
+    let id = cleanId(raw.id) || uid();
+    while (fids.has(id)) id = uid();
+    fids.add(id);
+    folders.push({ id, name: String(raw.name == null ? '' : raw.name).trim().slice(0,60) || 'Новая папка', open: raw.open !== false });
+  }
+  const boards = [], ids = new Set();
+  let hasShared = false;
+  for (const raw of (data && Array.isArray(data.boards) ? data.boards : [])){
+    let b; try { b = normalize(raw); } catch (_) { continue; }
+    let id = cleanId(raw.id) || uid();
+    while (ids.has(id)) id = uid();
+    ids.add(id);
+    const shared = raw.shared === true && !hasShared; if (shared) hasShared = true;
+    const folder = cleanId(raw.folder); // такой папки нет (или поля нет вовсе) — доска без папки
+    boards.push({ id, shared, pinned: raw.pinned === true, folder: fids.has(folder) ? folder : '', title: b.title, cards: b.cards, links: b.links }); // в старых библиотеках pinned нет — значит, не закреплена
+  }
+  if (!boards.length) throw new Error('В библиотеке нет досок.');
+  return { current: boards.some(b => b.id === data.current) ? data.current : boards[0].id, folders, boards };
+}
+function loadLibrary(){
+  try { const raw = localStorage.getItem(LIB_KEY); if (raw) return normalizeLib(JSON.parse(raw)); } catch (_) {}
+  const old = loadSaved(); // переход со старого формата: одна доска становится первой доской библиотеки
+  if (old) return { current:'b1', folders:[], boards:[{ id:'b1', shared:false, pinned:false, folder:'', title: old.title, cards: old.cards, links: old.links }] };
+  return null;
+}
+
+/* ── Состояние ──
+   lib — все доски этого браузера, state — открытая сейчас доска из lib. */
+const savedLib = loadLibrary();
+let lib = savedLib || { current:'b1', folders:[], boards:[{ id:'b1', shared:false, pinned:false, folder:'', title:'', cards:[], links:[] }] };
+let state = lib.boards.find(b => b.id === lib.current);
+let waitingShared = !savedLib; // в браузере ещё нет ни одной доски — при запуске загрузим общую из board.json
+function putBoard(data){ state.title = data.title; state.cards = data.cards; state.links = data.links; } // заменить содержимое открытой доски
+let view = { x:0, y:0, s:1 };
+let selected = null;       // id выбранной записи
+let linkMode = null;       // { from: id | null, hold: true, если режим включён зажатой клавишей } — режим «тянем нить»
+let dragging = null;       // id записи, которую тащат
+let editingId = null;      // id записи в окне правки (null — новая)
+let editingLink = null;    // id нити в окне нити
+let userMoved = false;
+
+const board = $('board'), world = $('world'), cardsEl = $('cards'), threadLayer = $('threadLayer'), tagsEl = $('tags');
+const byId = id => state.cards.find(c => c.id === id);
+
+/* ── Сохранение ── */
+let saveTimer = null, statusTimer = null;
+function setStatus(text, transient){
+  $('status').textContent = text;
+  clearTimeout(statusTimer);
+  if (transient) statusTimer = setTimeout(() => { $('status').textContent = 'Сохранено в этом браузере'; }, 3500);
+}
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    renderSidebar(); // список досок обновляется после каждого изменения
+    try {
+      localStorage.setItem(LIB_KEY, JSON.stringify(lib));
+      localStorage.removeItem(STORE_KEY); // старая одиночная доска уже переехала в библиотеку — место не занимаем дважды
+      if (!statusTimer || !$('status').textContent) setStatus('Сохранено в этом браузере');
+    }
+    catch (_) { setStatus('Браузер не даёт сохранить. Перенеси доску через «Свиток».'); }
+  }, 250);
+}
+
+/* ── Вид (сдвиг и масштаб) ── */
+/* Дерево лежит внутри доски и едет вместе с записями. Рисунок досок повторяется каждые WALL точек, поэтому вместо бесконечного стола
+   хватает куска чуть больше экрана: когда край подходит близко, кусок перекладывается на целое число рисунков, и шва не видно */
+const wall = $('wall'); let desk = { x:0, y:0, w:0, h:0 };
+function applyView(){
+  world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`;
+  const x = -view.x/view.s, y = -view.y/view.s, w = innerWidth/view.s, h = innerHeight/view.s; // что сейчас видно, в точках доски
+  if (x < desk.x || y < desk.y || x + w > desk.x + desk.w || y + h > desk.y + desk.h || desk.w > w*6){
+    desk = { x:Math.floor((x - w*.6)/WALL)*WALL, y:Math.floor((y - h*.6)/WALL)*WALL, w:Math.ceil(w*2.2/WALL + 1)*WALL, h:Math.ceil(h*2.2/WALL + 1)*WALL };
+    Object.assign(wall.style, { left:desk.x + 'px', top:desk.y + 'px', width:desk.w + 'px', height:desk.h + 'px' });
+  }
+}
+/* Пока доску двигают, браузер держит её готовой картинкой (класс moving), потом рисует начисто. hold — жест ещё не кончился */
+let stillTimer = null;
+function moving(hold){ board.classList.add('moving'); clearTimeout(stillTimer); if (!hold) stillTimer = setTimeout(() => board.classList.remove('moving'), 180); }
+function zoomAt(cx, cy, s){
+  const r = board.getBoundingClientRect();
+  const wx = (cx - r.left - view.x) / view.s, wy = (cy - r.top - view.y) / view.s;
+  view.s = clamp(s, MIN_S, MAX_S);
+  view.x = cx - r.left - wx*view.s; view.y = cy - r.top - wy*view.s;
+  applyView();
+}
+function zoomCenter(f){ const q = safe(); userMoved = true; zoomAt((q.l + q.r)/2, (q.t + q.b)/2, view.s*f); }
+/* Свободное место на экране: под верхним листом и внутри рамки, по бокам остаётся место под язычок и кнопки масштаба */
+function safe(){
+  const fr = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fr')) || 0, side = fr ? fr + 54 : 14;
+  return { l:side, r:innerWidth - side, t:$('bar').getBoundingClientRect().bottom + 20, b:innerHeight - fr - 14 };
+}
+function fit(){
+  const q = safe(), W = q.r - q.l, H = q.b - q.t;
+  if (!state.cards.length){ view = { x:q.l + W/2 - CARD_W/2, y:q.t + H/2 - 80, s:1 }; applyView(); return; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const el of cardsEl.children){
+    const c = byId(el.dataset.id); if (!c) continue;
+    x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y - 15);
+    x1 = Math.max(x1, c.x + CARD_W); y1 = Math.max(y1, c.y + el.offsetHeight);
+  }
+  const s = clamp(Math.min(W/(x1 - x0), H/(y1 - y0), 1), MIN_S, 1);
+  view = { s, x:q.l + (W - (x1 - x0)*s)/2 - x0*s, y:q.t + (H - (y1 - y0)*s)/2 - y0*s };
+  applyView();
+}
+
+/* ── Рисование записей ── */
+function placeCard(el, c){ el.style.transform = `translate(${c.x}px,${c.y}px)`; } // поворот и подъём листа задаёт .lift в стилях
+const NIGHT = /ноч|лун|полноч|сумер|вечер|тьм|темн|звёзд|звезд|сон|снов|сну/i; // событие с такими словами получает луну, остальные — солнце
+function photoNode(src){ const box = node('div', 'photo'), im = new Image(); im.alt = ''; im.draggable = false; im.src = src; box.append(im); return box; }
+function pieceNode(cls, name, v){ const e = node('i', cls); if (name) e.style.setProperty(name, v); return e; }
+function stampNode(name){
+  const look = stampOf(name), s = node('span', 'stamp st-' + (look || 'plain'));
+  s.append(node('b', '', name)); // слово живое: его прочитает и программа для незрячих
+  return s;
+}
+function cardNode(c){
+  const type = Object.keys(TYPES).includes(c.type) ? c.type : 'note', t = TYPES[type], title = c.title || 'Без названия', h0 = hash(c.id);
+  const el = node('article', 'card t-' + type); el.dataset.id = c.id; el.tabIndex = 0;
+  el.style.setProperty('--rot', c.rot + 'deg');
+  el.setAttribute('aria-label', `${t.label}: ${c.title || 'без названия'}`);
+
+  const lift = node('div', 'lift'), leaf = node('div', 'leaf' + (h0 % 2 ? ' alt' : '')), box = node('div', 'in');
+  leaf.dataset.seed = c.id; leaf.dataset.hard = t.wear || .5;
+  leaf.style.setProperty('--px', -(h0 % 400) + 'px'); leaf.style.setProperty('--py', -(h0 % 397) + 'px'); // у каждого листа свой кусок бумаги
+  const kind = node('div', 'kind'); kind.append(med(t), node('span', '', t.label.toLowerCase()));
+  const h = node('h3', '', title), photo = c.img ? photoNode(c.img) : null;
+  box.append(kind);
+
+  // предмет своего типа
+  if (type === 'person' || type === 'witness' || type === 'culprit'){
+    let f = type === 'witness' ? 4 : type === 'culprit' ? 5 : byWords(c.title, FACES); if (f == null) f = byWords(c.text, FACES); if (f == null) f = h0 % 2;
+    box.append(photo || pieceNode('face', '--f', f));
+    if (title.length <= 44) h.className = 'ribbon'; // длинное имя на ленту не поместится — пишем его просто под портретом
+    box.append(h);
+  }
+  else if (type === 'event'){
+    if (!NIGHT.test(c.title + ' ' + c.text)) el.classList.add('day');
+    box.append(photo || node('i', 'sky'), h);
+  }
+  else {
+    if (photo) box.append(photo);
+    if (type === 'place' && !photo){ const th = pieceNode('th', '--c', 7); th.style.setProperty('--r', 5); box.append(th); } // компас
+    if (type === 'clue' && !photo){ let n = byWords(c.title, THINGS); if (n == null) n = 28; const th = pieceNode('th', '--c', n % 8); th.style.setProperty('--r', n >> 3); box.append(th); } // ничего не подошло — ключ
+    if (type === 'question' && !photo) box.append(node('i', 'ask'));
+    if (type === 'note' && title.length <= 17) h.className = 'hand';
+    box.append(h);
+  }
+  if (c.text) box.append(node('p', '', c.text));
+  if (c.stamp){ box.append(stampNode(c.stamp)); if (c.stamp === 'Раскрыто') box.append(pieceNode('wax', '--w', 1)); }
+  if (type === 'place') box.append(node('i', 'land'));
+  if (type === 'note') box.append(node('i', 'blot'));
+  if (type === 'rumor' && !photo) box.append(node('i', 'raven'));
+  if (type === 'testimony') box.append(pieceNode('wax', '--w', 0));
+
+  lift.append(node('i', 'sh'), leaf, box);
+  if (type === 'event') lift.append(node('i', 'rim'));
+  lift.append(node('i', 'knot'), pieceNode('pin', '--n', t.pin));
+  for (const e of lift.children) if (e !== box) e.setAttribute('aria-hidden', 'true');
+  el.append(lift);
+  return el;
+}
+function actionsNode(){
+  const a = node('div', 'actions');
+  a.innerHTML = '<button type="button" class="b" data-act="edit">Изменить</button><button type="button" class="b" data-act="link">Нить</button><button type="button" class="b danger" data-act="del">Убрать</button>';
+  return a;
+}
+function showActions(el){ // кнопки стоят под листом, а если там край экрана — над ним
+  const a = actionsNode(); el.append(a);
+  const q = safe(), r = el.getBoundingClientRect(), need = a.offsetHeight*view.s;
+  a.classList.toggle('above', r.bottom + need > q.b + 10 && r.top - need - 16*view.s > q.t - 12);
+}
+/* Следит за размером записей: изменился текст, загрузился шрифт или картинка — край листа считается заново под новый размер */
+const measured = el => { const o = cardEls.get(el.dataset.id); if (!o || o.el !== el) return; o.h = el.offsetHeight; if (!OWN_EDGE.includes(o.c.type)) Wear.dress(o.leaf); };
+const sizer = self.ResizeObserver ? new ResizeObserver(list => { for (const e of list) measured(e.target); if (!dragging){ drawThreads(); if (!userMoved) fit(); } }) : null;
+
+/* Готовые записи не рисуем заново: меняем только то, что изменилось. Поэтому доска из десятков записей не тормозит */
+const cardEls = new Map(); // id записи → { el, leaf, h: высота, c: с каким содержимым она нарисована }
+function renderCards(){
+  const ids = new Set(state.cards.map(c => c.id));
+  for (const [id, o] of cardEls) if (!ids.has(id)){ if (sizer) sizer.unobserve(o.el); o.el.remove(); cardEls.delete(id); }
+  state.cards.forEach((c, i) => {
+    let o = cardEls.get(c.id);
+    if (!o || ['type','title','text','stamp','img','rot'].some(k => o.c[k] !== c[k])){
+      const el = cardNode(c), focused = o && document.activeElement === o.el;
+      if (o){ if (sizer) sizer.unobserve(o.el); o.el.replaceWith(el); }
+      o = { el, leaf:el.querySelector('.leaf'), h:200, c:{ ...c } }; cardEls.set(c.id, o);
+      if (cardsEl.children[i] !== el) cardsEl.insertBefore(el, cardsEl.children[i] || null);
+      if (focused) el.focus();
+      if (sizer) sizer.observe(el); else measured(el);
+    }
+    else if (cardsEl.children[i] !== o.el) cardsEl.insertBefore(o.el, cardsEl.children[i] || null);
+    o.el.classList.toggle('selected', selected === c.id);
+    o.el.classList.toggle('link-source', !!linkMode && linkMode.from === c.id);
+    const acts = o.el.querySelector('.actions'), need = selected === c.id && !linkMode;
+    if (need && !acts) showActions(o.el); else if (!need && acts) acts.remove();
+    placeCard(o.el, c);
+  });
+  drawThreads();
+  $('empty').hidden = state.cards.length > 0 || waitingShared;
+}
+
+/* ── Рисование нитей ── */
+function threadGeom(a, b){
+  const ax = a.x + CARD_W/2, ay = a.y + 4, bx = b.x + CARD_W/2, by = b.y + 4; // нить кончается под узлом на булавке
+  const d = Math.hypot(bx-ax, by-ay), sag = Math.min(70, d*.12) + 6;
+  const mx = (ax+bx)/2, my = (ay+by)/2 + sag;
+  return { d:`M${ax} ${ay} Q${mx} ${my} ${bx} ${by}`, at:k => [(1-k)*(1-k)*ax + 2*k*(1-k)*mx + k*k*bx, (1-k)*(1-k)*ay + 2*k*(1-k)*my + k*k*by] }; // at — точка на нити: 0 начало, .5 середина, 1 конец
+}
+/* Место подписи. Нити идут под листами, поэтому подпись на середине часто ложилась на чужую запись и закрывала текст.
+   Теперь пробуем места вдоль нити, начиная с середины, и берём то, где подпись закрывает меньше всего — лучше всего, когда она целиком на дереве. */
+const SPOTS = [.5,.45,.55,.4,.6,.35,.65,.3,.7,.25,.75,.2,.8,.15,.85,.1,.9];
+function labelSpot(geo, t, taken){
+  const w = t.w/2 - 2, h = 14;
+  const covers = k => { // сколько чужой площади закроет подпись в этом месте
+    const [x, y] = geo.at(k); let sum = 0;
+    for (const b of taken){ const dx = Math.min(x + w, b[2]) - Math.max(x - w, b[0]), dy = Math.min(y + h, b[3]) - Math.max(y - h, b[1]); if (dx > 0 && dy > 0) sum += dx*dy; }
+    for (const e of [0, 1]){ const [px, py] = geo.at(e); if (Math.abs(px - x) < w + 15 && Math.abs(py - y) < h + 15) sum += 900; } // булавку и узел не закрываем
+    return sum;
+  };
+  if (t.k && dragging && !covers(t.k)) return t.k; // пока запись тащат, подпись без нужды не скачет
+  let best = .5, least = Infinity;
+  for (const k of SPOTS){ const c = covers(k); if (c < least){ best = k; least = c; } if (!c) break; }
+  return best;
+}
+const cardBoxes = () => state.cards.map(c => { const o = cardEls.get(c.id); return [c.x, c.y - 12, c.x + CARD_W, c.y + (o ? o.h : 200)]; });
+/* Нить — пять линий друг на друге: тень, чернильный край, шерсть, скрутка и невидимая широкая полоса, по которой удобно попадать */
+const threadEls = new Map(); // id нити → { g, lines, tag: подпись, w: её ширина, k: место на нити }
+function drawThread(l, taken){
+  const a = byId(l.from), b = byId(l.to); if (!a || !b) return;
+  let t = threadEls.get(l.id);
+  if (!t){
+    const svg = tag => document.createElementNS('http://www.w3.org/2000/svg', tag), g = svg('g');
+    const lines = ['shade','edge','yarn','twist','hit'].map(cls => { const p = svg('path'); p.setAttribute('class', cls); (cls === 'shade' ? $('shadeLayer') : g).append(p); return p; }); // тени всех нитей лежат ниже всех нитей
+    lines[4].setAttribute('data-link', l.id);
+    threadLayer.append(g); t = { g, lines, tag:null, w:0, k:0 }; threadEls.set(l.id, t);
+  }
+  const geo = threadGeom(a, b);
+  for (const p of t.lines) p.setAttribute('d', geo.d);
+  if (!l.label && t.tag){ t.tag.remove(); t.tag = null; }
+  if (l.label){
+    if (!t.tag){ t.tag = node('div', 'tag'); t.tag.dataset.link = l.id; tagsEl.append(t.tag); }
+    if (t.tag.textContent !== l.label || !t.w){ t.tag.textContent = l.label; t.w = t.tag.offsetWidth; }
+    t.k = labelSpot(geo, t, taken);
+    const [x, y] = geo.at(t.k); taken.push([x - t.w/2, y - 16, x + t.w/2, y + 16]); // следующие подписи обойдут эту
+    t.tag.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) rotate(-2deg)`;
+  }
+}
+function drawThreads(){
+  const ids = new Set(state.links.map(l => l.id)), tied = new Set(), taken = cardBoxes();
+  for (const [id, t] of threadEls) if (!ids.has(id)){ t.g.remove(); t.lines[0].remove(); if (t.tag) t.tag.remove(); threadEls.delete(id); }
+  for (const l of state.links){ drawThread(l, taken); tied.add(l.from); tied.add(l.to); }
+  for (const [id, o] of cardEls) o.el.classList.toggle('tied', tied.has(id)); // узел только на тех булавках, к которым привязана нить
+}
+/* При перетаскивании двигаем нити одной записи, остальные не трогаем */
+function threadsOf(id){ const taken = cardBoxes(); for (const l of state.links) if (l.from === id || l.to === id) drawThread(l, taken); }
+let threadFrame = 0;
+function scheduleThreads(id){ if (!threadFrame) threadFrame = requestAnimationFrame(() => { threadFrame = 0; threadsOf(id); }); }
+
+/* ── Действия с записями ── */
+function select(id){ selected = id; renderCards(); }
+function deleteCard(id){
+  state.cards = state.cards.filter(c => c.id !== id);
+  state.links = state.links.filter(l => l.from !== id && l.to !== id);
+  selected = null; renderCards(); save(); setStatus('Запись убрана с доски', true);
+}
+function addLink(from, to){
+  const exists = state.links.some(l => (l.from === from && l.to === to) || (l.from === to && l.to === from));
+  if (exists){ setStatus('Эти записи уже связаны нитью', true); return; }
+  state.links.push({ id:uid(), from, to, label:'' });
+  save(); setStatus('Нить протянута. Подписать её можно после выхода из режима нити.', true);
+}
+function startLink(from){
+  linkMode = { from: from || null }; selected = null;
+  board.classList.add('linking'); // по этому классу CSS меняет курсоры
+  $('linkBtn').setAttribute('aria-pressed','true');
+  updateBanner(); renderCards();
+}
+function stopLink(){
+  linkMode = null;
+  board.classList.remove('linking');
+  $('linkBtn').setAttribute('aria-pressed','false');
+  $('banner').classList.remove('show'); renderCards();
+}
+function updateBanner(){
+  $('bannerText').textContent = linkMode.from ? 'Нажми на следующую запись. На эту же — чтобы начать с другой. На нить — перерезать' : 'Нажми на запись, от которой тянуть нить. На нить — перерезать';
+  $('banner').classList.add('show');
+}
+
+let lastTap = { id:null, t:0 };
+function cardTap(id){
+  if (linkMode){
+    if (!linkMode.from){ linkMode.from = id; updateBanner(); renderCards(); return; }
+    if (linkMode.from === id) linkMode.from = null;              // ещё раз на ту же запись — отпускаем её, можно начать с другой
+    else { addLink(linkMode.from, id); linkMode.from = id; }     // режим не выключаем: следующая нить пойдёт от этой записи
+    updateBanner(); renderCards(); return;
+  }
+  const now = Date.now();
+  if (lastTap.id === id && now - lastTap.t < 380){ lastTap = { id:null, t:0 }; openCard(id); return; }
+  lastTap = { id, t:now };
+  select(selected === id ? null : id);
+}
+
+/* ── Жесты: перетаскивание, сдвиг, щипок ── */
+const pointers = new Map();
+let gesture = null;
+const HOLD_MS = 600;       // сколько держать запись, чтобы от неё потянулась нить
+let holdTimer = null;
+board.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (e.target.closest('button, input, textarea, select, label, .hint, .banner, .zoom')) return;
+  clearTimeout(holdTimer);
+  pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  try { board.setPointerCapture(e.pointerId); } catch (_) {}
+  if (pointers.size === 2){
+    if (gesture && gesture.kind === 'card') endCardDrag(gesture);
+    const [a, b] = [...pointers.values()];
+    moving(true);
+    gesture = { kind:'pinch', d0:Math.hypot(a.x-b.x, a.y-b.y) || 1, m0:{ x:(a.x+b.x)/2, y:(a.y+b.y)/2 }, v0:{ ...view } };
+    return;
+  }
+  if (pointers.size > 2) return;
+  let thread = e.target.closest('[data-link]'), cardEl = e.target.closest('.card');
+  if (linkMode && thread && e.pointerType === 'touch'){ // пальцем легко промахнуться: если под нитью лежит запись, выбираем запись, а не режем
+    const under = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('.card')).find(Boolean);
+    if (under){ thread = null; cardEl = under; }
+  }
+  if (thread) gesture = { kind:'thread', id:thread.dataset.link, sx:e.clientX, sy:e.clientY, moved:false };
+  else if (cardEl){ const c = byId(cardEl.dataset.id); gesture = { kind:'card', id:c.id, el:cardEl, sx:e.clientX, sy:e.clientY, ox:c.x, oy:c.y, moved:false };
+    if (!linkMode) holdTimer = setTimeout(() => { gesture = { kind:'none' }; startLink(c.id); }, HOLD_MS); // держим, не двигая, — тянем нить от этой записи
+  }
+  else gesture = { kind:'pan', sx:e.clientX, sy:e.clientY, ox:view.x, oy:view.y, moved:false };
+});
+board.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if (!gesture) return;
+  if (gesture.kind === 'pinch'){
+    if (pointers.size < 2) return;
+    const [a, b] = [...pointers.values()], r = board.getBoundingClientRect(), g = gesture;
+    const s = clamp(g.v0.s * Math.hypot(a.x-b.x, a.y-b.y) / g.d0, MIN_S, MAX_S);
+    const m = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+    const wx = (g.m0.x - r.left - g.v0.x) / g.v0.s, wy = (g.m0.y - r.top - g.v0.y) / g.v0.s;
+    view = { s, x:m.x - r.left - wx*s, y:m.y - r.top - wy*s }; userMoved = true; applyView();
+    return;
+  }
+  if (gesture.kind === 'none') return;
+  const dx = e.clientX - gesture.sx, dy = e.clientY - gesture.sy;
+  if (!gesture.moved && Math.hypot(dx, dy) > 5){
+    gesture.moved = true; clearTimeout(holdTimer); // сдвинули — значит, это перетаскивание
+    if (gesture.kind === 'card'){ dragging = gesture.id; gesture.el.classList.add('dragging'); board.classList.add('panning'); } // panning — курсор-кулак
+    if (gesture.kind === 'pan'){ board.classList.add('panning'); moving(true); userMoved = true; }
+  }
+  if (!gesture.moved) return;
+  if (gesture.kind === 'card'){
+    const c = byId(gesture.id);
+    c.x = Math.round(gesture.ox + dx/view.s); c.y = Math.round(gesture.oy + dy/view.s);
+    placeCard(gesture.el, c); scheduleThreads(c.id);
+  } else if (gesture.kind === 'pan'){
+    view.x = gesture.ox + dx; view.y = gesture.oy + dy; applyView();
+  }
+});
+function endCardDrag(g){
+  if (!g.moved) return;
+  dragging = null; g.el.classList.remove('dragging'); board.classList.remove('panning');
+  const c = byId(g.id); if (c) placeCard(g.el, c);
+  drawThreads(); save();
+}
+function endPointer(e, cancelled){
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId); clearTimeout(holdTimer); moving(false);
+  if (!gesture) return;
+  if (gesture.kind === 'pinch' || gesture.kind === 'none'){ gesture = pointers.size ? { kind:'none' } : null; return; }
+  const g = gesture; gesture = null; board.classList.remove('panning');
+  if (g.kind === 'card'){ if (g.moved) endCardDrag(g); else if (!cancelled) cardTap(g.id); }
+  else if (g.kind === 'thread'){ if (!g.moved && !cancelled){ if (linkMode) cutThread(g.id); else openThread(g.id); } }
+  else if (g.kind === 'pan'){ if (!g.moved && !cancelled && !linkMode && selected) select(null); }
+}
+board.addEventListener('contextmenu', e => { if (e.pointerType !== 'mouse' && e.target.closest('.card')) e.preventDefault(); }); // на планшете долгое нажатие не открывает меню браузера
+board.addEventListener('pointerup', e => endPointer(e, false));
+board.addEventListener('pointercancel', e => endPointer(e, true));
+board.addEventListener('wheel', e => {
+  e.preventDefault(); userMoved = true; moving(false);
+  zoomAt(e.clientX, e.clientY, view.s * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)));
+}, { passive:false });
+
+cardsEl.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.closest('.card').dataset.id;
+  if (b.dataset.act === 'edit') openCard(id);
+  else if (b.dataset.act === 'link') startLink(id);
+  else if (b.dataset.act === 'del'){
+    if (b.classList.contains('confirm')) deleteCard(id);
+    else { b.classList.add('confirm'); b.textContent = 'Точно убрать?'; setTimeout(() => { if (b.isConnected){ b.classList.remove('confirm'); b.textContent = 'Убрать'; } }, 3000); }
+  }
+});
+cardsEl.addEventListener('keydown', e => {
+  const el = e.target.closest('.card'); if (!el || e.target !== el) return;
+  if (e.key === 'Enter'){ e.preventDefault(); openCard(el.dataset.id); }
+  if (e.key === ' '){ e.preventDefault(); cardTap(el.dataset.id); }
+});
+
+/* ── Окна ── */
+let lastFocus = null;
+function openModal(id, focusEl){
+  lastFocus = document.activeElement;
+  $(id).classList.add('show');
+  setTimeout(() => { (focusEl || $(id).querySelector('input, textarea, button')).focus(); }, 30);
+}
+function closeModals(){
+  document.querySelectorAll('.modal.show').forEach(m => m.classList.remove('show'));
+  if (lastFocus && lastFocus.isConnected) lastFocus.focus();
+}
+document.querySelectorAll('.modal').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) closeModals(); });
+});
+
+function buildTypeChips(){
+  const box = $('typeChips'); box.textContent = '';
+  for (const [key, t] of Object.entries(TYPES)){
+    const input = document.createElement('input'); input.type = 'radio'; input.name = 'ctype'; input.id = 't-' + key; input.value = key;
+    const label = document.createElement('label'); label.htmlFor = input.id;
+    label.append(med(t), t.label);
+    box.append(input, label);
+  }
+}
+/* Картинка записи: уменьшаем и храним как текст (data URL) прямо в доске. */
+let editingImg = '', imgToken = 0;
+function showImg(src){
+  editingImg = src || '';
+  const prev = $('fImgPreview');
+  prev.hidden = !editingImg;
+  if (editingImg) prev.src = editingImg; else prev.removeAttribute('src');
+  $('fImgClear').hidden = !editingImg;
+  $('fImgPick').textContent = editingImg ? 'Заменить картинку…' : 'Выбрать картинку…';
+}
+function shrinkImage(file, done){
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => {
+    URL.revokeObjectURL(url);
+    try {
+      const k = Math.min(1, IMG_W / im.naturalWidth, IMG_H / im.naturalHeight);
+      const w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
+      let src = im, sw = im.naturalWidth, sh = im.naturalHeight;
+      while (sw > w * 2){ // уменьшаем по половине за раз — так картинка остаётся чёткой
+        const t = document.createElement('canvas'); t.width = Math.round(sw/2); t.height = Math.round(sh/2);
+        t.getContext('2d').drawImage(src, 0, 0, t.width, t.height);
+        src = t; sw = t.width; sh = t.height;
+      }
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      g.fillStyle = '#f3e6c6'; g.fillRect(0, 0, w, h); // фон под прозрачные места
+      g.drawImage(src, 0, 0, w, h);
+      done(c.toDataURL('image/jpeg', 0.85));
+    } catch (_) { done(''); }
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); done(''); };
+  im.src = url;
+}
+const submitBtn = $('cardForm').querySelector('[type="submit"]');
+$('fImgPick').addEventListener('click', () => $('fImg').click());
+$('fImgClear').addEventListener('click', () => { showImg(''); $('fImgMsg').textContent = ''; });
+$('fImg').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const token = ++imgToken;
+  submitBtn.disabled = true; $('fImgMsg').textContent = 'Уменьшаю картинку…';
+  shrinkImage(f, src => {
+    if (token !== imgToken) return;
+    submitBtn.disabled = false;
+    if (src){ showImg(src); $('fImgMsg').textContent = ''; }
+    else $('fImgMsg').textContent = 'Не получилось открыть этот файл. Попробуй картинку в формате JPG или PNG.';
+  });
+});
+
+let lastType = 'clue';
+function openCard(id){
+  const c = id ? byId(id) : null;
+  editingId = c ? c.id : null;
+  $('cardModalTitle').textContent = c ? 'Изменить запись' : 'Новая запись';
+  const type = c ? c.type : lastType;
+  const radio = $('t-' + type) || $('t-note'); if (radio) radio.checked = true;
+  $('fTitle').value = c ? c.title : '';
+  $('fText').value = c ? c.text : '';
+  const sel = $('fStamp'); sel.textContent = '';
+  const stamps = ['', ...Object.keys(STAMPS)]; if (c && c.stamp && !stamps.includes(c.stamp)) stamps.push(c.stamp);
+  for (const s of stamps){ const o = document.createElement('option'); o.value = s; o.textContent = s || 'без печати'; sel.append(o); }
+  sel.value = c ? c.stamp : '';
+  imgToken++; submitBtn.disabled = false; $('fImgMsg').textContent = '';
+  showImg(c ? c.img : '');
+  openModal('cardModal', $('fTitle'));
+}
+$('cardForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const checked = document.querySelector('input[name="ctype"]:checked');
+  const data = { type: checked ? checked.value : 'note', title: $('fTitle').value.trim(), text: $('fText').value.trim(), stamp: $('fStamp').value, img: editingImg };
+  lastType = data.type;
+  if (editingId){ Object.assign(byId(editingId), data); }
+  else {
+    const q = safe(), id = uid(); // новая запись — в середине свободного места
+    const x = Math.round(((q.l + q.r)/2 - view.x)/view.s - CARD_W/2 + (Math.random()*60 - 30));
+    const y = Math.round(((q.t + q.b)/2 - view.y)/view.s - 90 + (Math.random()*40 - 20));
+    state.cards.push({ id, ...data, x, y, rot: rotFor(id) });
+    selected = id;
+    setStatus('Запись приколота', true);
+  }
+  closeModals(); renderCards(); save();
+});
+
+function cutThread(id){ // убрать одну нить: сразу в режиме нити или кнопкой «Перерезать нить» в окне
+  state.links = state.links.filter(x => x.id !== id);
+  drawThreads(); save(); setStatus('Нить перерезана', true);
+}
+function openThread(id){
+  const l = state.links.find(x => x.id === id); if (!l) return;
+  editingLink = id;
+  const a = byId(l.from), b = byId(l.to);
+  $('threadEnds').textContent = `${a ? a.title : '?'} — ${b ? b.title : '?'}`;
+  $('fLabel').value = l.label;
+  openModal('threadModal', $('fLabel'));
+}
+$('threadForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const l = state.links.find(x => x.id === editingLink);
+  if (l) l.label = $('fLabel').value.trim();
+  closeModals(); drawThreads(); save();
+});
+$('cutBtn').addEventListener('click', () => {
+  closeModals(); cutThread(editingLink);
+});
+
+/* Свиток: перенос доски текстом */
+function openScroll(){
+  $('exportText').value = JSON.stringify({ title: state.title, cards: state.cards, links: state.links }, null, 2);
+  $('importText').value = ''; $('importMsg').textContent = '';
+  resetClear(); resetShared();
+  if (linkMode) stopLink(); // доску сейчас могут заменить — нить больше тянуть не от чего
+  openModal('scrollModal', $('copyBtn'));
+}
+$('copyBtn').addEventListener('click', async () => {
+  const ta = $('exportText'), btn = $('copyBtn');
+  let ok = false;
+  try { await navigator.clipboard.writeText(ta.value); ok = true; } catch (_) {
+    try { ta.focus(); ta.select(); ok = document.execCommand('copy'); } catch (__) {}
+  }
+  btn.textContent = ok ? 'Скопировано' : 'Выдели текст и скопируй вручную';
+  if (!ok){ ta.focus(); ta.select(); }
+  setTimeout(() => { btn.textContent = 'Скопировать свиток'; }, 2500);
+});
+function importFrom(text){
+  try {
+    putBoard(normalize(JSON.parse(text)));
+    selected = null; linkMode = null;
+    setTitle(state.title);
+    renderCards(); fit(); save(); closeModals(); setStatus('Доска загружена из свитка', true);
+  } catch (err){
+    $('importMsg').textContent = 'Не получилось прочитать свиток. Проверь, что скопирован весь текст, от первой { до последней }.';
+  }
+}
+$('importBtn').addEventListener('click', () => importFrom($('importText').value));
+$('importFile').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => importFrom(String(reader.result));
+  reader.readAsText(f); e.target.value = '';
+});
+$('demoBtn').addEventListener('click', () => importFrom(JSON.stringify(demoBoard())));
+function resetClear(){ const b = $('clearBtn'); b.classList.remove('confirm'); b.textContent = 'Очистить доску'; }
+$('clearBtn').addEventListener('click', () => {
+  const b = $('clearBtn');
+  if (!b.classList.contains('confirm')){ b.classList.add('confirm'); b.textContent = 'Точно очистить? Нажми ещё раз'; return; }
+  putBoard({ title:'Новое дело', cards:[], links:[] });
+  selected = null; setTitle(state.title);
+  renderCards(); fit(); save(); closeModals(); setStatus('Доска очищена', true);
+});
+
+/* Общая доска: файл board.json рядом с index.html. Мастер обновляет его на GitHub. */
+function fetchShared(){
+  return fetch(SHARED_URL, { cache:'no-cache' }) // no-cache: всегда спрашиваем у сайта свежую версию
+    .then(r => { if (!r.ok) throw new Error('Файл не найден'); return r.json(); })
+    .then(normalize);
+}
+function resetShared(){ const b = $('sharedBtn'); b.classList.remove('danger','confirm'); b.textContent = 'Загрузить общую доску'; }
+$('sharedBtn').addEventListener('click', () => {
+  const b = $('sharedBtn');
+  if (lib.boards.some(x => x.shared) && !b.classList.contains('confirm')){ // копия общей доски уже есть — переспрашиваем, ведь она заменится свежей
+    b.classList.add('danger','confirm'); b.textContent = 'Обновить общую доску? Нажми ещё раз'; return;
+  }
+  resetShared(); b.disabled = true;
+  $('importMsg').textContent = 'Загружаю общую доску…';
+  fetchShared()
+    .then(data => {
+      let entry = lib.boards.find(x => x.shared);
+      if (!entry){ entry = { id: uid(), shared: true, pinned: false, folder: '' }; lib.boards.unshift(entry); } // первый раз — добавляем в список отдельной доской
+      Object.assign(entry, { title: data.title, cards: data.cards, links: data.links });
+      openBoard(entry.id); save(); closeModals(); setStatus('Загружена общая доска', true);
+    })
+    .catch(() => { $('importMsg').textContent = 'Не получилось загрузить общую доску. Проверь, что файл board.json лежит рядом с index.html и в нём нет ошибок.'; })
+    .then(() => { b.disabled = false; });
+});
+
+/* ── Панель и клавиши ── */
+$('addBtn').addEventListener('click', () => { if (linkMode) stopLink(); openCard(null); });
+$('linkBtn').addEventListener('click', () => { if (linkMode) stopLink(); else startLink(selected); });
+$('scrollBtn').addEventListener('click', openScroll);
+$('bannerCancel').addEventListener('click', stopLink);
+$('zoomIn').addEventListener('click', () => zoomCenter(1.25));
+$('zoomOut').addEventListener('click', () => zoomCenter(1/1.25));
+$('zoomFit').addEventListener('click', () => { userMoved = true; fit(); });
+
+const caseEl = $('case');
+/* Название дела: первая буква стоит на цветной плашке, остальные — рядом. Пока название правят, на плашке перо, а буква возвращается в строку */
+function paintTitle(){
+  const text = caseEl.textContent, letter = /^[a-zа-яё]/i.test(text) ? text[0].toUpperCase() : '', typing = document.activeElement === caseEl;
+  $('ini').textContent = typing ? '' : letter; $('ini').classList.toggle('quill', typing || !letter);
+  caseEl.classList.toggle('lead', !!letter); caseEl.title = typing ? '' : text;
+  caseEl.style.fontSize = ''; // длинное название уменьшаем, пока не поместится в строку
+  for (let size = 32; !typing && size >= 24 && caseEl.scrollWidth > caseEl.clientWidth + 1; size -= 2) caseEl.style.fontSize = size + 'px';
+}
+function setTitle(text){ caseEl.textContent = text; paintTitle(); }
+caseEl.addEventListener('focus', paintTitle);
+caseEl.addEventListener('blur', paintTitle);
+caseEl.addEventListener('input', () => { state.title = caseEl.textContent.trim().slice(0,100) || 'Новое дело'; save(); });
+caseEl.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); caseEl.blur(); } });
+caseEl.addEventListener('paste', e => {
+  e.preventDefault();
+  const text = (e.clipboardData || window.clipboardData).getData('text').replace(/\s+/g,' ');
+  document.execCommand('insertText', false, text);
+});
+
+/* ── Боковая панель: список досок ── */
+const narrow = () => window.innerWidth < 700; // на узком экране панель закрывает почти всю доску
+let movingId = null;       // id доски, у которой сейчас открыт выбор папки
+let renamingFolder = null; // id папки, у которой сейчас меняют название
+const folderById = id => lib.folders.find(x => x.id === id);
+function renderSidebar(){
+  const list = $('boardList');
+  const f = document.activeElement;
+  if (renamingFolder && f && f.classList.contains('folder-input')) return; // человек печатает название папки — не перерисовываем у него под руками
+  // запоминаем, на какой кнопке стоял фокус клавиатуры, чтобы вернуть его после перерисовки
+  const row = f && list.contains(f) && f.dataset.act ? f.closest('[data-key]') : null;
+  const keep = row ? [row.dataset.key, f.dataset.act] : null;
+  list.textContent = '';
+  const caption = text => { const li = document.createElement('li'); li.className = 'board-caption'; li.textContent = text; list.append(li); };
+  const pinned = lib.boards.filter(b => b.pinned);                  // закреплённые — всегда наверху, из какой бы папки ни были
+  const loose = lib.boards.filter(b => !b.pinned && !b.folder);     // без папки
+  if (pinned.length){ caption('Закреплённые'); pinned.forEach(b => addBoardItem(b, 'pinned')); }
+  for (const fo of lib.folders){
+    addFolderItem(fo);
+    if (fo.open) lib.boards.filter(b => !b.pinned && b.folder === fo.id).forEach(b => addBoardItem(b, 'folder'));
+  }
+  if (loose.length && (pinned.length || lib.folders.length)) caption(lib.folders.length ? 'Без папки' : 'Остальные');
+  loose.forEach(b => addBoardItem(b, 'loose'));
+  const input = list.querySelector('.folder-input');
+  if (input){ input.focus(); input.select(); }  // только что начали переименование — сразу ставим курсор в поле
+  else if (keep){ const el = list.querySelector(`[data-key="${keep[0]}"] [data-act="${keep[1]}"]`); if (el) el.focus(); }
+}
+function addBoardItem(b, where){ // одна строчка списка: [название и число записей] [папка] [булавка] [крестик]
+  const li = document.createElement('li');
+  li.className = 'board-item' + (b.id === lib.current ? ' current' : '') + (where === 'folder' ? ' in-folder' : '');
+  li.dataset.id = b.id; li.dataset.key = 'b:' + b.id;
+  const open = document.createElement('button'); open.type = 'button'; open.className = 'board-open'; open.dataset.act = 'open';
+  if (b.id === lib.current) open.setAttribute('aria-current', 'true');
+  const name = document.createElement('span'); name.className = 'board-name'; name.textContent = b.title || 'Новое дело';
+  const meta = document.createElement('span'); meta.className = 'board-meta';
+  const fo = where === 'pinned' && b.folder ? folderById(b.folder) : null; // у закреплённой доски подписываем, из какой она папки
+  meta.textContent = (b.shared ? 'общая · ' : '') + (fo ? fo.name + ' · ' : '') + b.cards.length + ' ' + plural(b.cards.length, 'запись', 'записи', 'записей');
+  open.append(name, meta);
+  li.append(open);
+  if (lib.folders.length){ // пока папок нет, кнопка с папкой не нужна — некуда перемещать
+    const move = document.createElement('button'); move.type = 'button'; move.className = 'b board-move'; move.dataset.act = 'move';
+    move.title = 'Переместить в папку';
+    move.setAttribute('aria-label', `Переместить доску «${b.title || 'Новое дело'}» в папку`);
+    move.setAttribute('aria-expanded', movingId === b.id ? 'true' : 'false');
+    move.append(icon(5));
+    li.append(move);
+  }
+  const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'b board-pin'; pin.dataset.act = 'pin';
+  pin.setAttribute('aria-pressed', b.pinned ? 'true' : 'false');
+  pin.title = b.pinned ? 'Открепить' : 'Закрепить наверху';
+  pin.setAttribute('aria-label', `${b.pinned ? 'Открепить' : 'Закрепить'} доску «${b.title || 'Новое дело'}»`);
+  pin.append(node('i', 'pin-icon'));
+  const del = document.createElement('button'); del.type = 'button'; del.className = 'b board-del'; del.dataset.act = 'del';
+  del.append(icon(3)); del.setAttribute('aria-label', `Удалить доску «${b.title || 'Новое дело'}»`);
+  li.append(pin, del);
+  $('boardList').append(li);
+  if (movingId === b.id) addMoveRow(b);
+}
+function addMoveRow(b){ // под доской: «В папку: [Без папки] [Вторник] [Пятница]»
+  const li = document.createElement('li'); li.className = 'move-row'; li.dataset.id = b.id; li.dataset.key = 'm:' + b.id;
+  const label = document.createElement('span'); label.textContent = 'В папку:';
+  li.append(label);
+  for (const target of [{ id: '', name: 'Без папки' }, ...lib.folders]){
+    const t = document.createElement('button'); t.type = 'button'; t.className = 'b move-to'; t.dataset.act = 'move-to'; t.dataset.folder = target.id;
+    t.textContent = target.name;
+    t.setAttribute('aria-pressed', b.folder === target.id ? 'true' : 'false'); // подсвечиваем папку, где доска лежит сейчас
+    li.append(t);
+  }
+  $('boardList').append(li);
+}
+function addFolderItem(fo){ // строка папки: [стрелка и имя, под ним «N досок»] [карандаш] [крестик]
+  const li = document.createElement('li'); li.className = 'folder-item'; li.dataset.folder = fo.id; li.dataset.key = 'f:' + fo.id;
+  const n = lib.boards.filter(b => b.folder === fo.id).length;
+  if (renamingFolder === fo.id){ // режим переименования: вместо названия — поле ввода
+    const input = document.createElement('input'); input.type = 'text'; input.className = 'folder-input'; input.dataset.act = 'rename';
+    input.value = fo.name; input.maxLength = 60; input.setAttribute('aria-label', 'Название папки');
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter'){ e.preventDefault(); finishRename(fo, input.value); }
+      else if (e.key === 'Escape'){ e.stopPropagation(); finishRename(fo, null); } // Esc — отменить, панель не закрывать
+    });
+    input.addEventListener('blur', () => finishRename(fo, input.value)); // щёлкнули мимо — сохраняем
+    li.append(input);
+    $('boardList').append(li);
+    return;
+  }
+  const head = document.createElement('button'); head.type = 'button'; head.className = 'folder-head'; head.dataset.act = 'toggle';
+  head.setAttribute('aria-expanded', fo.open ? 'true' : 'false');
+  head.title = fo.open ? 'Свернуть папку' : 'Развернуть папку';
+  const arrow = document.createElement('span'); arrow.className = 'folder-arrow'; arrow.append(icon(fo.open ? 6 : 7));
+  const name = document.createElement('span'); name.className = 'folder-name'; name.textContent = fo.name;
+  const count = document.createElement('span'); count.className = 'folder-count'; count.textContent = n + ' ' + plural(n, 'доска', 'доски', 'досок');
+  const text = document.createElement('span'); text.className = 'folder-text'; text.append(name, count);
+  head.append(arrow, text);
+  const ren = document.createElement('button'); ren.type = 'button'; ren.className = 'b folder-btn'; ren.dataset.act = 'rename';
+  ren.append(icon(4)); ren.title = 'Переименовать'; ren.setAttribute('aria-label', `Переименовать папку «${fo.name}»`);
+  const del = document.createElement('button'); del.type = 'button'; del.className = 'b board-del'; del.dataset.act = 'del-folder';
+  del.append(icon(3)); del.title = 'Удалить папку (доски останутся)'; del.setAttribute('aria-label', `Удалить папку «${fo.name}»`);
+  li.append(head, ren, del);
+  $('boardList').append(li);
+}
+function finishRename(fo, value){
+  if (renamingFolder !== fo.id) return; // уже закончили (Enter, а потом ещё и blur) — второй раз не делаем
+  renamingFolder = null;
+  if (value != null) fo.name = value.trim().slice(0,60) || 'Новая папка'; // null — это отмена через Esc
+  renderSidebar(); save();
+}
+function folderAction(act, fid, btn){
+  const fo = folderById(fid); if (!fo) return;
+  if (act === 'toggle'){ fo.open = !fo.open; renderSidebar(); save(); }
+  else if (act === 'rename'){ renamingFolder = fid; movingId = null; renderSidebar(); }
+  else if (act === 'del-folder'){
+    if (!btn.classList.contains('confirm')){ // первое нажатие — переспрашиваем, как у досок
+      btn.classList.add('confirm'); btn.textContent = 'Удалить?';
+      setTimeout(() => { if (btn.isConnected){ btn.classList.remove('confirm'); btn.textContent = ''; btn.append(icon(3)); } }, 3000);
+      return;
+    }
+    lib.folders = lib.folders.filter(x => x.id !== fid);
+    for (const b of lib.boards) if (b.folder === fid) b.folder = ''; // доски не удаляем — они переезжают в «Без папки»
+    renderSidebar(); save(); setStatus('Папка удалена, её доски теперь без папки', true);
+  }
+}
+function openBoard(id){
+  const b = lib.boards.find(x => x.id === id); if (!b) return;
+  if (linkMode) stopLink();
+  lib.current = b.id; state = b; selected = null;
+  setTitle(state.title);
+  renderCards(); fit(); renderSidebar();
+}
+function deleteBoard(id){
+  const i = lib.boards.findIndex(x => x.id === id); if (i < 0) return;
+  lib.boards.splice(i, 1);
+  if (!lib.boards.length) lib.boards.push(newBoardEntry()); // совсем без досок не остаёмся
+  if (lib.current === id) openBoard(lib.boards[Math.min(i, lib.boards.length - 1)].id);
+  save(); setStatus('Доска удалена', true);
+}
+function openSidebar(){ renderSidebar(); $('sidebar').hidden = false; $('boardsBtn').setAttribute('aria-expanded', 'true'); }
+function closeSidebar(){ $('sidebar').hidden = true; $('boardsBtn').setAttribute('aria-expanded', 'false'); }
+$('boardsBtn').addEventListener('click', () => { if ($('sidebar').hidden) openSidebar(); else closeSidebar(); });
+$('sideClose').addEventListener('click', closeSidebar);
+$('newBoardBtn').addEventListener('click', () => {
+  const b = newBoardEntry();
+  lib.boards.unshift(b); openBoard(b.id); save();
+  if (narrow()) closeSidebar();
+  caseEl.focus(); // выделяем название, чтобы сразу напечатать своё
+  const r = document.createRange(); r.selectNodeContents(caseEl);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+});
+$('newFolderBtn').addEventListener('click', () => {
+  const fo = { id: uid(), name: 'Новая папка', open: true };
+  lib.folders.unshift(fo);           // новая папка — первой в списке папок
+  renamingFolder = fo.id; movingId = null;
+  renderSidebar(); save();           // renderSidebar сразу покажет поле для названия
+});
+$('boardList').addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  const row = btn.closest('[data-key]');
+  if (row.classList.contains('folder-item')){ folderAction(btn.dataset.act, row.dataset.folder, btn); return; } // кнопки папки
+  const id = row.dataset.id;
+  if (btn.dataset.act === 'move'){ movingId = movingId === id ? null : id; renderSidebar(); } // открыть/закрыть выбор папки
+  else if (btn.dataset.act === 'move-to'){
+    const b = lib.boards.find(x => x.id === id), fo = folderById(btn.dataset.folder);
+    b.folder = fo ? fo.id : '';
+    if (fo) fo.open = true; // переложили в свёрнутую папку — раскрываем её, чтобы доска не «пропала»
+    movingId = null;
+    renderSidebar(); save(); setStatus(fo ? `Доска перемещена в «${fo.name}»` : 'Доска теперь без папки', true);
+  }
+  else if (btn.dataset.act === 'open'){
+    if (id !== lib.current){ openBoard(id); save(); }
+    if (narrow()) closeSidebar();
+  } else if (btn.dataset.act === 'pin'){
+    const b = lib.boards.find(x => x.id === id);
+    b.pinned = !b.pinned;
+    renderSidebar(); save(); setStatus(b.pinned ? 'Доска закреплена наверху' : 'Доска откреплена', true);
+  } else if (btn.classList.contains('confirm')) deleteBoard(id);
+  else {
+    btn.classList.add('confirm'); btn.textContent = 'Удалить?';
+    setTimeout(() => { if (btn.isConnected){ btn.classList.remove('confirm'); btn.textContent = ''; btn.append(icon(3)); } }, 3000);
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.querySelector('.modal.show')) closeModals();
+  else if (linkMode) stopLink();
+  else if (!$('sidebar').hidden) closeSidebar();
+  else if (selected) select(null);
+});
+
+/* Клавиша Н (на английской раскладке — Y): пока зажата, включён режим нити. */
+let linkKeyDown = false;
+const isLinkKey = e => e.code === 'KeyY'; // code — место клавиши на клавиатуре, от раскладки не зависит
+function releaseLinkKey(){
+  linkKeyDown = false;
+  if (!linkMode || !linkMode.hold) return; // режим включили кнопкой или долгим нажатием — клавиша его не выключает
+  stopLink();
+  if (gesture && gesture.kind === 'card') gesture.el = cardsEl.querySelector(`[data-id="${gesture.id}"]`); // записи перерисованы — продолжаем тащить новую
+}
+document.addEventListener('keydown', e => {
+  if (!isLinkKey(e)) return;
+  if (linkKeyDown && e.repeat){ e.preventDefault(); return; } // клавишу держат — буквы «н» никуда не печатаем
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || gesture || linkMode) return;
+  if (document.querySelector('.modal.show') || e.target.closest('input, textarea, select, [contenteditable]')) return; // человек печатает текст
+  e.preventDefault(); linkKeyDown = true;
+  startLink(selected); linkMode.hold = true;
+});
+document.addEventListener('keyup', e => { if (isLinkKey(e)) releaseLinkKey(); });
+window.addEventListener('blur', releaseLinkKey); // ушли в другое окно — отпускания клавиши мы бы не увидели
+
+let hintSeen = false;
+try { hintSeen = localStorage.getItem(HINT_KEY) === '1'; } catch (_) {}
+$('hint').hidden = hintSeen;
+$('hintOk').addEventListener('click', () => { $('hint').hidden = true; try { localStorage.setItem(HINT_KEY, '1'); } catch (_) {} });
+
+/* ── Запуск ── */
+buildTypeChips();
+setTitle(state.title);
+renderCards();
+fit();
+setStatus('Сохранено в этом браузере');
+if (waitingShared){
+  const blank = state; // пустая доска, в которую положим общую
+  setStatus('Загружаю общую доску…');
+  fetchShared()
+    .then(data => ({ data, ok:true }), () => ({ data:normalize(demoBoard()), ok:false })) // не вышло — показываем пример, как раньше
+    .then(res => {
+      waitingShared = false;
+      const untouched = lib.boards.length === 1 && lib.boards[0] === blank && !blank.title && !blank.cards.length && !blank.links.length;
+      if (!untouched){ // пока грузилось, ты уже начал свою доску — не трогаем её
+        if (!blank.title){ blank.title = 'Новое дело'; if (state === blank) setTitle(blank.title); save(); }
+        renderCards(); return;
+      }
+      putBoard(res.data); blank.shared = res.ok;
+      openBoard(blank.id);
+      setStatus(res.ok ? 'Открыта общая доска' : 'Общая доска (board.json) не загрузилась, открыт пример', res.ok);
+    });
+}
+/* Где кончается верхний лист, нужно знать подсказкам и язычку: следим за его высотой */
+function measureBar(){ document.documentElement.style.setProperty('--bar', Math.round($('bar').getBoundingClientRect().bottom) + 'px'); }
+const settle = () => { paintTitle(); measureBar(); if (!userMoved) fit(); };
+measureBar();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
+window.addEventListener('resize', settle);
+})();
+</script>
+</body>
+</html>
