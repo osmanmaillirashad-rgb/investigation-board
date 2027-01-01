@@ -79,8 +79,11 @@ def banner(col='2f625d',seed=61):
     for i in range(6): x=x0+24+i*(x1-x0-48)/5; s.shape(f'M{x-12} 14C{x-4} 11 {x+4} 11 {x+12} 14L{x+12} 42C{x+4} 46 {x-4} 46 {x-12} 42Z',col,2.4,h=38,gap=4.6,seed=i+9,tone=.80)
     for x in(13,Wb-13): s.shape(f'M{x-13} 29C{x-13} 20 {x-6} 15 {x} 15C{x+7} 15 {x+13} 21 {x+13} 29C{x+13} 38 {x+6} 44 {x} 44C{x-7} 44 {x-13} 38 {x-13} 29Z','d09a3e',2.8,h=38,gap=4.4,seed=int(x),tone=.74)
     return s.done(grain=.06)
-def sidetab():      # красный язычок слева
-    Wt,Ht=112,256; s=Sheet(Wt,Ht,3,81); s.at(0,0,1,0,(0,0),amp=.9,lam=40); p=f'M-12 5L78 6C94 7 104 16 104 32L105 {Ht-36}C105 {Ht-20} 95 {Ht-9} 79 {Ht-9}L-12 {Ht-8}Z'; m=s.shape(p,'b04a35',0,h=None,seed=1); yy,xx=np.mgrid[0:s.H,0:s.W].astype(np.float32)/3; n=fbm(s.H,s.W,26*3,8,4)-.5; c=hx('b04a35'); s.rgb=np.where(m[...,None]>.5,s.rgb*(1+n*.24)[...,None]*(1.05-.12*yy/Ht)[...,None],s.rgb); s.hatch(m,np.clip((yy-Ht*.70)/90,0,.8),38,4.6,c*.35,.55,4); s.hatch(m,np.clip((34-xx)/40,0,.6),38,4.6,c*.35,.5,5); s.line(f'M-12 17L72 18C86 18 92 25 92 36L93 {Ht-40}C93 {Ht-28} 86 {Ht-21} 74 {Ht-21}L-12 {Ht-20}',1.7,seed=3,taper=0,col=c*.42,al=.85); s.line(p[:-1],4.4,seed=1,taper=0); return s.done(grain=.06)
+def sidetab():      # красный язычок слева: лента-закладка с вырезом на конце
+    Wt,Ht=104,212; s=Sheet(Wt,Ht,3,81); s.at(0,0,1,0,(0,0),amp=.9,lam=40); p=f'M-12 6L99 7C90 40 82 74 74 106C82 138 90 172 99 {Ht-9}L-12 {Ht-8}Z'; m=s.shape(p,'b04a35',0,h=None,seed=1); yy,xx=np.mgrid[0:s.H,0:s.W].astype(np.float32)/3; n=fbm(s.H,s.W,26*3,8,4)-.5; c=hx('b04a35'); s.rgb=np.where(m[...,None]>.5,s.rgb*(1+n*.24)[...,None]*(1.05-.12*yy/Ht)[...,None],s.rgb); s.hatch(m,np.clip((yy-Ht*.70)/80,0,.8),38,4.6,c*.35,.55,4); s.hatch(m,np.clip((40-xx)/40,0,.7),38,4.6,c*.35,.5,5)
+    for y in(18,Ht-20): s.line(f'M-12 {y}L{92 if y<50 else 91} {y}',1.7,seed=y,taper=0,col=c*.42,al=.85)
+    s.line(p[:-1],4.4,seed=1,taper=0); return s.done(grain=.06)
+
 def icons():        # плюс, минус, вся доска, крестик, перо-правка, папка, стрелка вниз, стрелка вправо
     def I(f,seed):
         s=Sheet(64,64,4,seed); s.at(0,0,1,0,(0,0),amp=.7,lam=22); f(s); return s.done(grain=.05)
