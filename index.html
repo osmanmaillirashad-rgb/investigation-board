@@ -119,9 +119,18 @@ body{
 .card p{margin:0;font-size:15px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
 .portrait{display:block;width:100%;height:auto;margin:0 0 9px;border-radius:2px;box-shadow:0 0 0 1px rgba(60,36,16,.35),0 2px 4px rgba(40,20,6,.25);pointer-events:none}
 .stamp{
-  display:inline-block;margin-top:10px;padding:1px 8px;border:2px solid rgba(150,24,18,.8);border-radius:3px;
-  font-family:var(--font-ui);font-weight:700;font-size:13px;letter-spacing:.1em;color:rgba(150,24,18,.9);transform:rotate(-5deg);
+  --s:#961812; /* цвет краски; у каждой печати свой, его задаёт программа */
+  display:inline-block;margin-top:10px;padding:1px 8px;border:2px solid var(--s);border-radius:3px;
+  font-family:var(--font-ui);font-weight:700;font-size:13px;letter-spacing:.1em;color:var(--s);transform:rotate(-5deg);opacity:.9;
 }
+.stamp b{margin-right:6px}
+.stamp-double{border-style:double;border-width:4px}                                   /* Подозреваемый: двойная рамка */
+.stamp-solid{color:#fff3dc;background:var(--s);transform:rotate(-3deg)}                /* Важно: залита краской */
+.stamp-dashed{border-style:dashed;transform:rotate(4deg)}                              /* Пропал: рамка с разрывами */
+.stamp-mourning{border-width:2px 9px;border-radius:0;transform:rotate(0)}              /* Мёртв: траурные полосы по бокам */
+.stamp-round{border-radius:999px;padding:2px 12px;box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px var(--s)} /* Раскрыто: овальная, с кольцом внутри */
+.stamp-crossed{border-style:dotted;transform:rotate(-2deg)}                            /* Ложный след: слово зачёркнуто */
+.stamp-crossed span{text-decoration:line-through;text-decoration-thickness:1px}
 .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .actions button{
   flex:1 1 auto;min-height:36px;padding:4px 8px;cursor:pointer;
@@ -442,6 +451,8 @@ body{
    он сам появится и в окне записи, и на доске. */
 const TYPES = {
   person:   { label:'Персонаж', glyph:'♞', color:'#7b2d1d', paper:'#ecdcb6' },
+  witness:  { label:'Свидетель', glyph:'👁', color:'#33607f', paper:'#e6dcc0' },
+  testimony:{ label:'Показания', glyph:'❝', color:'#8c2f55', paper:'#f0e0c8' },
   place:    { label:'Место',    glyph:'♜', color:'#3f5b3a', paper:'#e4d6ad' },
   clue:     { label:'Улика',    glyph:'❖', color:'#8a6418', paper:'#efe0bb' },
   event:    { label:'Событие',  glyph:'☾', color:'#2f405e', paper:'#e7d7b6' },
@@ -450,7 +461,17 @@ const TYPES = {
   rumor:    { label: 'Слух', glyph:'🗣', color:'#2f5e51', paper:'#efd9c6'},
   note:     { label:'Заметка',  glyph:'✎', color:'#5a4a38', paper:'#eadfc4' }
 };
-const STAMPS = ['', 'Подозреваемый', 'Важно', 'Пропал', 'Мёртв', 'Раскрыто', 'Ложный след'];
+/* Печати: color — цвет краски, mark — значок перед словом, look — форма (см. стили .stamp-… выше).
+   Чтобы добавить печать, допиши строку. В записи хранится только само слово. */
+const STAMPS = {
+  'Подозреваемый': { color:'#a3181a', mark:'?', look:'double' },
+  'Важно':         { color:'#a1560a', mark:'!', look:'solid' },
+  'Пропал':        { color:'#2b4f86', mark:'…', look:'dashed' },
+  'Мёртв':         { color:'#2b2422', mark:'†', look:'mourning' },
+  'Раскрыто':      { color:'#2c6a35', mark:'✓', look:'round' },
+  'Ложный след':   { color:'#6a5f56', mark:'✗', look:'crossed' }
+};
+const stampOf = name => Object.keys(STAMPS).includes(name) ? STAMPS[name] : null; // незнакомая печать — null, рисуем её простой красной
 const STORE_KEY = 'dnd-investigation-board-v1';   // старый формат: одна доска (переносится в библиотеку)
 const LIB_KEY = 'dnd-investigation-boards-v2';     // новый формат: библиотека из многих досок
 const SHARED_URL = 'board.json'; // общая доска для всей партии, лежит рядом с index.html
@@ -680,7 +701,16 @@ function cardNode(c){
   if (c.img){ const im = document.createElement('img'); im.className = 'portrait'; im.alt = ''; im.draggable = false; im.src = c.img; el.append(im); }
   el.append(kind, h);
   if (c.text){ const p = document.createElement('p'); p.textContent = c.text; el.append(p); }
-  if (c.stamp){ const s = document.createElement('span'); s.className = 'stamp'; s.textContent = c.stamp; el.append(s); }
+  if (c.stamp){
+    const s = document.createElement('span'); s.className = 'stamp';
+    const look = stampOf(c.stamp);
+    if (look){
+      s.classList.add('stamp-' + look.look); s.style.setProperty('--s', look.color);
+      const mark = document.createElement('b'); mark.textContent = look.mark; mark.setAttribute('aria-hidden', 'true'); s.append(mark);
+    }
+    const word = document.createElement('span'); word.textContent = c.stamp; s.append(word);
+    el.append(s);
+  }
   if (selected === c.id && !linkMode){
     const a = document.createElement('div'); a.className = 'actions';
     a.innerHTML = '<button type="button" data-act="edit">Изменить</button><button type="button" data-act="link">Нить</button><button type="button" class="danger" data-act="del">Убрать</button>';
@@ -937,8 +967,8 @@ function openCard(id){
   $('fTitle').value = c ? c.title : '';
   $('fText').value = c ? c.text : '';
   const sel = $('fStamp'); sel.textContent = '';
-  const stamps = STAMPS.slice(); if (c && c.stamp && !stamps.includes(c.stamp)) stamps.push(c.stamp);
-  for (const s of stamps){ const o = document.createElement('option'); o.value = s; o.textContent = s || 'без печати'; sel.append(o); }
+  const stamps = ['', ...Object.keys(STAMPS)]; if (c && c.stamp && !stamps.includes(c.stamp)) stamps.push(c.stamp);
+  for (const s of stamps){ const o = document.createElement('option'); o.value = s; const look = stampOf(s); o.textContent = s ? (look ? look.mark + ' ' : '') + s : 'без печати'; sel.append(o); }
   sel.value = c ? c.stamp : '';
   imgToken++; submitBtn.disabled = false; $('fImgMsg').textContent = '';
   showImg(c ? c.img : '');
