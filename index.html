@@ -87,7 +87,7 @@ textarea{border-image-repeat:round;resize:vertical}
 .wall{position:absolute;background:url(tex/wall.webp) 0 0/600px}
 .world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
 .board.moving .world{will-change:transform} /* только пока доску двигают: так она едет без рывков */
-.board.panning,.board.panning .card{cursor:var(--ch)}
+.board.panning,.board.panning :is(.card,.hit,.tpin){cursor:var(--ch)}
 .board.panning .tag{transition:none}
 .frame{position:fixed;inset:0;z-index:8;border:var(--fr) solid transparent;border-image:url(tex/frame.webp) 176 round;border-image-width:88px;pointer-events:none}
 
@@ -143,7 +143,12 @@ textarea{border-image-repeat:round;resize:vertical}
 .pin,.knot{position:absolute;left:50%;background:url(tex/pins.webp) calc(var(--n)*25%) 0/500% 100%;pointer-events:none}
 .pin{z-index:3;top:-14px;width:34px;height:34px;margin-left:-17px}
 .knot{display:none;z-index:2;top:-2px;width:30px;height:30px;margin-left:-15px;--n:4}
-.card.tied .knot,.card.link-source .knot{display:block}
+.card.tied .knot,.card.link-source .knot,.tpin .knot{display:block}
+/* булавка посреди нити: делит её на отрезки. ::before — невидимый запас, чтобы легче попасть пальцем */
+.tpin{position:absolute;left:-17px;top:-18px;z-index:4;width:34px;height:42px;cursor:var(--cg);touch-action:none}
+.tpin::before{content:"";position:absolute;inset:-7px}
+.tpin .pin{top:0} .tpin .knot{top:12px}
+.tpin.held{z-index:6;cursor:var(--ch)}
 .kind{display:flex;justify-content:space-between;align-items:center;height:30px;margin:0 -1px 7px -2px;font:italic 400 14px/1 V,serif;color:var(--mut)}
 .med{display:block;flex:none;width:30px;height:30px;background:url(tex/med.webp) calc(var(--m)*10%) 0/1100% 100%}
 .card h3{margin:0 0 5px;font:900 18px/1.17 V,serif;text-wrap:balance;overflow-wrap:anywhere}
@@ -231,7 +236,7 @@ textarea{border-image-repeat:round;resize:vertical}
 
 /* Режим нити: над доской игла, над нитью ножницы */
 .board.linking,.board.linking .card{cursor:var(--cn)}
-.board.linking .hit,.board.linking .tag{cursor:var(--cx)}
+.board.linking :is(.hit,.tag,.tpin){cursor:var(--cx)}
 .board.linking.panning{cursor:var(--ch)}
 @media (hover:hover){
   .board.linking .hit{stroke-width:9}
@@ -420,7 +425,7 @@ kbd{display:inline-block;padding:0 8px 2px;border:0 solid;border-image:url(tex/t
   </div>
   <div id="hint" class="hint panel small" hidden>
     <b>Как пользоваться</b>
-    Перетаскивай записи. Одно нажатие на запись открывает действия, двойное — правку. Чтобы тянуть нити, подержи запись или зажми клавишу <kbd>Н</kbd>. Масштаб: колёсико мыши или два пальца.
+    Перетаскивай записи. Одно нажатие на запись открывает действия, двойное — правку. Чтобы тянуть нити, подержи запись или зажми клавишу <kbd>Н</kbd>. Потяни за саму нить — в этом месте появится булавка. Масштаб: колёсико мыши или два пальца.
     <br><button id="hintOk" class="b" type="button">Понятно</button>
   </div>
   <div class="zoom">
@@ -476,6 +481,14 @@ kbd{display:inline-block;padding:0 8px 2px;border:0 solid;border-image:url(tex/t
     <div class="field">
       <label class="lbl" for="fLabel">Подпись на нити</label>
       <input id="fLabel" type="text" maxlength="60" autocomplete="off" placeholder="Например: видела последней">
+    </div>
+    <div class="field">
+      <span class="lbl">Булавки</span>
+      <p class="note">Булавка делит нить на отрезки. Её можно воткнуть и без этого окна: потяни за нить на доске.</p>
+      <div class="row">
+        <button id="pinAdd" type="button" class="b">+ Булавка</button>
+        <button id="pinDel" type="button" class="b" hidden>Вынуть эту булавку</button>
+      </div>
     </div>
     <div class="row foot">
       <button type="submit" class="b g">Сохранить</button>
@@ -641,6 +654,7 @@ const FACES = [[2,'вдов жена жену женщин девушк дево
 const stampOf = name => Object.keys(STAMPS).includes(name) ? STAMPS[name] : null; // незнакомая печать — null, рисуем её простой красной
 const STORE_KEY = 'dnd-investigation-board-v1';   // старый формат: одна доска (переносится в библиотеку)
 const LIB_KEY = 'dnd-investigation-boards-v2';     // новый формат: библиотека из многих досок
+const MAX_PINS = 12; // больше булавок на одной нити не нужно
 const SHARED_URL = 'board.json'; // общая доска для всей партии, лежит рядом с index.html
 const HINT_KEY = 'dnd-investigation-board-hint-seen';
 const CARD_W = 200, WALL = 600, MIN_S = 0.2, MAX_S = 2.5; // WALL — сторона картинки дерева
@@ -724,7 +738,11 @@ function normalize(data){
     const key = [from,to].sort().join('|');
     if (!ids.has(from) || !ids.has(to) || from === to || seen.has(key)) continue;
     seen.add(key);
-    links.push({ id: cleanId(l.id) || uid(), from, to, label: String(l.label == null ? '' : l.label).slice(0,60) });
+    const link = { id: cleanId(l.id) || uid(), from, to, label: String(l.label == null ? '' : l.label).slice(0,60) };
+    // булавки на нити, по порядку от from к to; в старых досках их нет — нить остаётся цельной
+    const pins = (Array.isArray(l.pins) ? l.pins : []).filter(p => p && isFinite(num(p.x, NaN)) && isFinite(num(p.y, NaN))).slice(0, MAX_PINS).map(p => ({ x:Math.round(p.x), y:Math.round(p.y) }));
+    if (pins.length) link.pins = pins;
+    links.push(link);
   }
   return { title: String(data.title || 'Новое дело').slice(0,100), cards, links };
 }
@@ -846,6 +864,7 @@ function fit(){
     x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y - 15);
     x1 = Math.max(x1, c.x + CARD_W); y1 = Math.max(y1, c.y + el.offsetHeight);
   }
+  for (const l of state.links) for (const p of l.pins || []){ x0 = Math.min(x0, p.x - 17); y0 = Math.min(y0, p.y - 18); x1 = Math.max(x1, p.x + 17); y1 = Math.max(y1, p.y + 24); }
   const s = clamp(Math.min(W/(x1 - x0), H/(y1 - y0), 1), MIN_S, 1);
   view = { s, x:q.l + (W - (x1 - x0)*s)/2 - x0*s, y:q.t + (H - (y1 - y0)*s)/2 - y0*s };
   applyView();
@@ -954,11 +973,21 @@ function renderCards(){
 }
 
 /* ── Рисование нитей ── */
-function threadGeom(a, b){
-  const ax = a.x + CARD_W/2, ay = a.y + 4, bx = b.x + CARD_W/2, by = b.y + 4; // нить кончается под узлом на булавке
-  const d = Math.hypot(bx-ax, by-ay), sag = Math.min(70, d*.12) + 6;
-  const mx = (ax+bx)/2, my = (ay+by)/2 + sag;
-  return { d:`M${ax} ${ay} Q${mx} ${my} ${bx} ${by}`, at:k => [(1-k)*(1-k)*ax + 2*k*(1-k)*mx + k*k*bx, (1-k)*(1-k)*ay + 2*k*(1-k)*my + k*k*by] }; // at — точка на нити: 0 начало, .5 середина, 1 конец
+/* Нить идёт от записи a через булавки pins к записи b. Между соседними точками — свой отрезок, и каждый провисает сам по себе */
+function threadGeom(a, b, pins){
+  const P = [{ x:a.x + CARD_W/2, y:a.y + 4 }, ...(pins || []), { x:b.x + CARD_W/2, y:b.y + 4 }], parts = []; // нить кончается под узлом на булавке
+  let d = `M${P[0].x} ${P[0].y}`, total = 0;
+  for (let i = 1; i < P.length; i++){
+    const p = P[i-1], q = P[i], len = Math.hypot(q.x-p.x, q.y-p.y) || 1, mx = (p.x+q.x)/2, my = (p.y+q.y)/2 + Math.min(70, len*.12) + 6;
+    d += ` Q${mx} ${my} ${q.x} ${q.y}`; total += len;
+    parts.push({ len, at:k => [(1-k)*(1-k)*p.x + 2*k*(1-k)*mx + k*k*q.x, (1-k)*(1-k)*p.y + 2*k*(1-k)*my + k*k*q.y] });
+  }
+  const at = k => { // точка на всей нити: 0 начало, .5 середина, 1 конец
+    let way = k*total, i = 0;
+    while (i < parts.length - 1 && way > parts[i].len) way -= parts[i++].len;
+    return parts[i].at(Math.min(1, way/parts[i].len));
+  };
+  return { d, parts, at };
 }
 /* Место подписи. Нити идут под листами, поэтому подпись на середине часто ложилась на чужую запись и закрывала текст.
    Теперь пробуем места вдоль нити, начиная с середины, и берём то, где подпись закрывает меньше всего — лучше всего, когда она целиком на дереве. */
@@ -976,9 +1005,12 @@ function labelSpot(geo, t, taken){
   for (const k of SPOTS){ const c = covers(k); if (c < least){ best = k; least = c; } if (!c) break; }
   return best;
 }
-const cardBoxes = () => state.cards.map(c => { const o = cardEls.get(c.id); return [c.x, c.y - 12, c.x + CARD_W, c.y + (o ? o.h : 200)]; });
+const cardBoxes = () => [ // что подпись не должна закрывать: записи и булавки на нитях
+  ...state.cards.map(c => { const o = cardEls.get(c.id); return [c.x, c.y - 12, c.x + CARD_W, c.y + (o ? o.h : 200)]; }),
+  ...state.links.flatMap(l => (l.pins || []).map(p => [p.x - 15, p.y - 18, p.x + 15, p.y + 20]))
+];
 /* Нить — пять линий друг на друге: тень, чернильный край, шерсть, скрутка и невидимая широкая полоса, по которой удобно попадать */
-const threadEls = new Map(); // id нити → { g, lines, tag: подпись, w: её ширина, k: место на нити }
+const threadEls = new Map(); // id нити → { g, lines, pins: булавки, tag: подпись, w: её ширина, k: место на нити }
 function drawThread(l, taken){
   const a = byId(l.from), b = byId(l.to); if (!a || !b) return;
   let t = threadEls.get(l.id);
@@ -986,10 +1018,19 @@ function drawThread(l, taken){
     const svg = tag => document.createElementNS('http://www.w3.org/2000/svg', tag), g = svg('g');
     const lines = ['shade','edge','yarn','twist','hit'].map(cls => { const p = svg('path'); p.setAttribute('class', cls); (cls === 'shade' ? $('shadeLayer') : g).append(p); return p; }); // тени всех нитей лежат ниже всех нитей
     lines[4].setAttribute('data-link', l.id);
-    threadLayer.append(g); t = { g, lines, tag:null, w:0, k:0 }; threadEls.set(l.id, t);
+    threadLayer.append(g); t = { g, lines, pins:[], tag:null, w:0, k:0 }; threadEls.set(l.id, t);
   }
-  const geo = threadGeom(a, b);
+  const pins = l.pins || [], geo = threadGeom(a, b, pins);
   for (const p of t.lines) p.setAttribute('d', geo.d);
+  while (t.pins.length > pins.length) t.pins.pop().remove();
+  pins.forEach((p, i) => {
+    if (!t.pins[i]){
+      const e = node('div', 'tpin'), head = node('i', 'pin'); head.style.setProperty('--n', 0); // золотая
+      e.dataset.link = l.id; e.dataset.pin = i; e.append(node('i', 'knot'), head); tagsEl.append(e); t.pins[i] = e;
+    }
+    t.pins[i].style.transform = `translate(${p.x}px,${p.y}px)`;
+    t.pins[i].classList.toggle('held', !!gesture && gesture.pin === p && gesture.moved);
+  });
   if (!l.label && t.tag){ t.tag.remove(); t.tag = null; }
   if (l.label){
     if (!t.tag){ t.tag = node('div', 'tag'); t.tag.dataset.link = l.id; tagsEl.append(t.tag); }
@@ -1001,13 +1042,14 @@ function drawThread(l, taken){
 }
 function drawThreads(){
   const ids = new Set(state.links.map(l => l.id)), tied = new Set(), taken = cardBoxes();
-  for (const [id, t] of threadEls) if (!ids.has(id)){ t.g.remove(); t.lines[0].remove(); if (t.tag) t.tag.remove(); threadEls.delete(id); }
+  for (const [id, t] of threadEls) if (!ids.has(id)){ t.g.remove(); t.lines[0].remove(); t.pins.forEach(p => p.remove()); if (t.tag) t.tag.remove(); threadEls.delete(id); }
   for (const l of state.links){ drawThread(l, taken); tied.add(l.from); tied.add(l.to); }
   for (const [id, o] of cardEls) o.el.classList.toggle('tied', tied.has(id)); // узел только на тех булавках, к которым привязана нить
 }
 /* При перетаскивании двигаем нити одной записи, остальные не трогаем */
 function threadsOf(id){ const taken = cardBoxes(); for (const l of state.links) if (l.from === id || l.to === id) drawThread(l, taken); }
 let threadFrame = 0;
+function scheduleThread(l){ if (!threadFrame) threadFrame = requestAnimationFrame(() => { threadFrame = 0; drawThread(l, cardBoxes()); }); } // одна нить: тащат её булавку
 function scheduleThreads(id){ if (!threadFrame) threadFrame = requestAnimationFrame(() => { threadFrame = 0; threadsOf(id); }); }
 
 /* ── Действия с записями ── */
@@ -1022,6 +1064,18 @@ function addLink(from, to){
   if (exists){ setStatus('Эти записи уже связаны нитью', true); return; }
   state.links.push({ id:uid(), from, to, label:'' });
   save(); setStatus('Нить протянута. Подписать её можно после выхода из режима нити.', true);
+}
+/* Воткнуть булавку в нить l в точке (x, y): ищем самый близкий отрезок и делим его надвое. Возвращает новую булавку */
+function addPin(l, x, y){
+  const pins = l.pins || [];
+  if (pins.length >= MAX_PINS){ setStatus(`На одной нити помещается не больше ${MAX_PINS} булавок`, true); return null; }
+  let best = 0, least = Infinity;
+  threadGeom(byId(l.from), byId(l.to), pins).parts.forEach((part, i) => {
+    for (let k = 0; k <= 1; k += .04){ const [px, py] = part.at(k), d = Math.hypot(px - x, py - y); if (d < least){ least = d; best = i; } }
+  });
+  const pin = { x:Math.round(x), y:Math.round(y) };
+  l.pins = [...pins.slice(0, best), pin, ...pins.slice(best)];
+  return pin;
 }
 function startLink(from){
   linkMode = { from: from || null }; selected = null;
@@ -1067,6 +1121,7 @@ board.addEventListener('pointerdown', e => {
   try { board.setPointerCapture(e.pointerId); } catch (_) {}
   if (pointers.size === 2){
     if (gesture && gesture.kind === 'card') endCardDrag(gesture);
+    if (gesture && gesture.kind === 'thread') endPinDrag(gesture);
     const [a, b] = [...pointers.values()];
     moving(true);
     gesture = { kind:'pinch', d0:Math.hypot(a.x-b.x, a.y-b.y) || 1, m0:{ x:(a.x+b.x)/2, y:(a.y+b.y)/2 }, v0:{ ...view } };
@@ -1078,7 +1133,7 @@ board.addEventListener('pointerdown', e => {
     const under = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest('.card')).find(Boolean);
     if (under){ thread = null; cardEl = under; }
   }
-  if (thread) gesture = { kind:'thread', id:thread.dataset.link, sx:e.clientX, sy:e.clientY, moved:false };
+  if (thread) gesture = { kind:'thread', id:thread.dataset.link, index:thread.dataset.pin, sx:e.clientX, sy:e.clientY, moved:false }; // index — номер булавки, если нажали на неё
   else if (cardEl){ const c = byId(cardEl.dataset.id); gesture = { kind:'card', id:c.id, el:cardEl, sx:e.clientX, sy:e.clientY, ox:c.x, oy:c.y, moved:false };
     if (!linkMode) holdTimer = setTimeout(() => { gesture = { kind:'none' }; startLink(c.id); }, HOLD_MS); // держим, не двигая, — тянем нить от этой записи
   }
@@ -1102,6 +1157,7 @@ board.addEventListener('pointermove', e => {
   if (!gesture.moved && Math.hypot(dx, dy) > 5){
     gesture.moved = true; clearTimeout(holdTimer); // сдвинули — значит, это перетаскивание
     if (gesture.kind === 'card'){ dragging = gesture.id; gesture.el.classList.add('dragging'); board.classList.add('panning'); } // panning — курсор-кулак
+    if (gesture.kind === 'thread' && !startPinDrag(gesture)) gesture = { kind:'none' };
     if (gesture.kind === 'pan'){ board.classList.add('panning'); moving(true); userMoved = true; }
   }
   if (!gesture.moved) return;
@@ -1109,10 +1165,28 @@ board.addEventListener('pointermove', e => {
     const c = byId(gesture.id);
     c.x = Math.round(gesture.ox + dx/view.s); c.y = Math.round(gesture.oy + dy/view.s);
     placeCard(gesture.el, c); scheduleThreads(c.id);
+  } else if (gesture.kind === 'thread'){
+    gesture.pin.x = Math.round(gesture.ox + dx/view.s); gesture.pin.y = Math.round(gesture.oy + dy/view.s);
+    scheduleThread(gesture.link);
   } else if (gesture.kind === 'pan'){
     view.x = gesture.ox + dx; view.y = gesture.oy + dy; applyView();
   }
 });
+/* Потянули за булавку — двигаем её. Потянули за саму нить или её подпись — втыкаем в этом месте новую и двигаем уже её */
+function startPinDrag(g){
+  const l = state.links.find(x => x.id === g.id); if (!l || linkMode) return false; // в режиме нити нажатие режет, а не тянет
+  const r = board.getBoundingClientRect();
+  g.link = l; g.pin = g.index != null ? (l.pins || [])[g.index] : addPin(l, (g.sx - r.left - view.x)/view.s, (g.sy - r.top - view.y)/view.s);
+  if (!g.pin) return false;
+  g.ox = g.pin.x; g.oy = g.pin.y; dragging = l.id; board.classList.add('panning');
+  if (g.index == null) setStatus('Булавка воткнута в нить', true);
+  return true;
+}
+function endPinDrag(g){
+  if (!g.moved || !g.pin) return;
+  g.moved = false; dragging = null; board.classList.remove('panning');
+  drawThreads(); save();
+}
 function endCardDrag(g){
   if (!g.moved) return;
   dragging = null; g.el.classList.remove('dragging'); board.classList.remove('panning');
@@ -1126,7 +1200,7 @@ function endPointer(e, cancelled){
   if (gesture.kind === 'pinch' || gesture.kind === 'none'){ gesture = pointers.size ? { kind:'none' } : null; return; }
   const g = gesture; gesture = null; board.classList.remove('panning');
   if (g.kind === 'card'){ if (g.moved) endCardDrag(g); else if (!cancelled) cardTap(g.id); }
-  else if (g.kind === 'thread'){ if (!g.moved && !cancelled){ if (linkMode) cutThread(g.id); else openThread(g.id); } }
+  else if (g.kind === 'thread'){ if (g.moved) endPinDrag(g); else if (!cancelled){ if (linkMode) cutThread(g.id); else openThread(g.id, g.index); } }
   else if (g.kind === 'pan'){ if (!g.moved && !cancelled && !linkMode && selected) select(null); }
 }
 board.addEventListener('contextmenu', e => { if (e.pointerType !== 'mouse' && e.target.closest('.card')) e.preventDefault(); }); // на планшете долгое нажатие не открывает меню браузера
@@ -1264,9 +1338,11 @@ function cutThread(id){ // убрать одну нить: сразу в реж�
   state.links = state.links.filter(x => x.id !== id);
   drawThreads(); save(); setStatus('Нить перерезана', true);
 }
-function openThread(id){
+let editingPin = null;        // номер булавки, с которой открыли окно нити (null — нажали на саму нить)
+function openThread(id, index){
   const l = state.links.find(x => x.id === id); if (!l) return;
-  editingLink = id;
+  editingLink = id; editingPin = index != null ? +index : null;
+  $('pinDel').hidden = editingPin == null; $('pinAdd').disabled = (l.pins || []).length >= MAX_PINS;
   const a = byId(l.from), b = byId(l.to);
   $('threadEnds').textContent = `${a ? a.title : '?'} — ${b ? b.title : '?'}`;
   $('fLabel').value = l.label;
@@ -1278,6 +1354,19 @@ $('threadForm').addEventListener('submit', e => {
   if (l) l.label = $('fLabel').value.trim();
   closeModals(); drawThreads(); save();
 });
+/* Кнопки булавок в окне нити. Подпись, которую успели напечатать, тоже сохраняем */
+function editPins(change, message){
+  const l = state.links.find(x => x.id === editingLink); if (!l) return;
+  l.label = $('fLabel').value.trim(); change(l);
+  closeModals(); drawThreads(); save(); setStatus(message, true);
+}
+$('pinAdd').addEventListener('click', () => editPins(l => { // ближе к середине самого длинного отрезка, но не поверх записи
+  const boxes = cardBoxes(), free = ([x, y]) => !boxes.some(b => x > b[0] - 16 && x < b[2] + 16 && y > b[1] - 12 && y < b[3] + 20);
+  const parts = threadGeom(byId(l.from), byId(l.to), l.pins).parts.sort((a, b) => b.len - a.len);
+  const spots = parts.flatMap(part => SPOTS.map(k => part.at(k)));
+  addPin(l, ...(spots.find(free) || spots[0]));
+}, 'Булавка воткнута в нить. Перетащи её куда нужно.'));
+$('pinDel').addEventListener('click', () => editPins(l => { l.pins.splice(editingPin, 1); if (!l.pins.length) delete l.pins; }, 'Булавка вынута'));
 $('cutBtn').addEventListener('click', () => {
   closeModals(); cutThread(editingLink);
 });
