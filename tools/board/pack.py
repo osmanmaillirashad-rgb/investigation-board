@@ -29,7 +29,7 @@ shutil.copy(SRC+'eldritch-book/fonts/text.woff2',D+'/fonts/text.woff2')
 m=np.load(OUT+'med.npy').astype(np.float32); n=11; w=m.shape[1]//n; out('med',np.hstack([fit(m[:,i*w:(i+1)*w],96,96) for i in range(n)]),90)
 out('faces',np.vstack([L('p_'+k) for k in('hood','hat','wimple','guard','keyhole','bars')]))
 out('sky',np.hstack([L('night'),L('day')])); out('quest',L('quest')); out('blot',L('blot'))
-out('folds',L('folds'),80); out('map',L('mapdraw')); t=L('topo').copy(); t[...,3]*=.62; out('topo',t,70); out('photo',L('photo')); out('raven',L('raven')); out('sack',L('sack')); out('banner',L('banner')); out('scroll',L('scroll')); out('ruled',L('ruled')); out('tarot',L('tarot')); out('plate',L('plate')); out('sidetab',L('sidetab')); out('icons',L('icons')); out('shadow',L('shadow'),80)
+out('folds',L('folds'),80); out('map',L('mapdraw')); t=L('topo').copy(); t[...,3]*=.62; out('topo',t,70); out('photo',L('photo')); out('raven',L('raven')); out('sack',L('sack')); out('banner',L('banner')); out('scroll',L('scroll')); out('ruled',L('ruled')); out('tarot',L('tarot')); out('plate',L('plate')); out('bookmark',L('sidetab')); out('icons',L('icons')); out('shadow',L('shadow'),80)
 # тёплые ленты: светлая — под пергамент, тёмная — под старую кожу (в стиле они серые, для чёрно-белого свитка)
 for n,c,k in(('ribbon-b','f3e2b8',1.0),('ribbon-k','ffe6cc',1.0)):
     r=cv2.cvtColor(cv2.imread(AV+n+'.webp',-1).astype(np.float32)/255,cv2.COLOR_BGRA2RGBA); r[...,:3]=np.clip(r[...,:3]*hx(c)*k,0,1); out(n,r)
