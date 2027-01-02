@@ -706,8 +706,8 @@ const LIB_KEY = 'dnd-investigation-boards-v2';     // новый формат: �
 const MAX_PINS = 12; // больше булавок на одной нити не нужно
 const SHARED_URL = 'board.json'; // общая доска для всей партии, лежит рядом с index.html
 /* Общая доска в реальном времени: адрес базы Firebase и ключ проекта. Ключ не секретный, его видно всем: запись защищают правила базы.
-   Пока строки пустые, эта часть выключена. */
-const LIVE = { url:'', key:'' };
+   Если сделать строки пустыми, эта часть выключится. */
+const LIVE = { url:'https://doskadnd-default-rtdb.europe-west1.firebasedatabase.app', key:'AIzaSyCfAe-SsiYrFaaLcR0oXo7mus2Bpw0DjY4' };
 const MASTER_KEY = 'dnd-investigation-master'; // пропуск мастера в этом браузере
 const HINT_KEY = 'dnd-investigation-board-hint-seen';
 const CARD_W = 200, WALL = 600, MIN_S = 0.2, MAX_S = 2.5; // WALL — сторона картинки дерева
@@ -1541,10 +1541,7 @@ function fetchShared(){
 function resetShared(){ const b = $('sharedBtn'); b.classList.remove('danger','confirm'); b.textContent = 'Загрузить общую доску'; }
 $('sharedBtn').addEventListener('click', () => {
   const b = $('sharedBtn');
-  if (liveOn){ // общая доска приходит из Firebase сама — просто открываем её
-    if (liveBoard()){ openBoard(liveBoard().id); save(); closeModals(); } else $('importMsg').textContent = 'Мастер пока не назначил общую доску.';
-    return;
-  }
+  if (liveBoard()){ openBoard(liveBoard().id); save(); closeModals(); return; } // общая доска приходит из Firebase сама — просто открываем её. Нет её — берём файл board.json, как раньше
   if (lib.boards.some(x => x.shared) && !b.classList.contains('confirm')){ // копия общей доски уже есть — переспрашиваем, ведь она заменится свежей
     b.classList.add('danger','confirm'); b.textContent = 'Обновить общую доску? Нажми ещё раз'; return;
   }
