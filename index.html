@@ -74,7 +74,7 @@ button:active{cursor:var(--ck)}
 .b:active:not(:disabled){transform:translateY(2px)}
 .b:disabled{filter:grayscale(.75) brightness(.92);opacity:.62}
 @media (hover:hover){.b:hover:not(:disabled){filter:brightness(1.09)}}
-input[type="text"],textarea,select{width:100%;min-height:38px;padding:7px 11px;border:0 solid;background:none;border-image:url(tex/field.webp) 22 fill/11px stretch;cursor:var(--ct);caret-color:#8f2f22}
+input:is([type="text"],[type="email"],[type="password"]),textarea,select{width:100%;min-height:38px;padding:7px 11px;border:0 solid;background:none;border-image:url(tex/field.webp) 22 fill/11px stretch;cursor:var(--ct);caret-color:#8f2f22}
 select{appearance:none;-webkit-appearance:none;padding-right:30px;cursor:var(--cb);border-image:url(tex/field.webp) 22/11px stretch;background:url(tex/chev.webp) no-repeat right 9px center/17px,linear-gradient(#e0cca5,#e0cca5) no-repeat center/calc(100% - 9px) calc(100% - 9px)}
 select option{background:#f0e2bd;color:#2a1a12}
 textarea{border-image-repeat:round;resize:vertical}
@@ -276,6 +276,11 @@ textarea{border-image-repeat:round;resize:vertical}
 .ib:active{transform:translateY(2px)}
 .ib.confirm{padding:3px 11px 6px;border-image:url(tex/btn-r.webp) 34 fill/14px stretch;font-weight:700;font-size:15px;color:var(--cream)}
 .ib .ic{width:23px;height:23px}
+.eye-icon{display:block;width:28px;height:28px;background:url(tex/med.webp) 10% 0/1100% 100%;opacity:.42;filter:grayscale(1)} /* бледный глаз — доска только твоя, яркий — общая */
+[aria-pressed="true"]>.eye-icon{opacity:1;filter:none}
+.live{font-weight:700;color:var(--green)}
+.board.locked .card,.board.locked :is(.hit,.tag,.tpin){cursor:var(--cp)}
+.toast{position:fixed;z-index:10;left:50%;top:calc(var(--bar) + 16px);transform:translateX(-50%);display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100% - 24px);padding:8px 12px 9px 20px;font-weight:700}
 .pin-icon{display:block;width:26px;height:26px;background:url(tex/pins.webp) 25% 0/500% 100%;opacity:.42;filter:grayscale(1)} /* бледная — обычная доска, красная — закреплённая */
 [aria-pressed="true"]>.pin-icon{opacity:1;filter:none}
 @media (hover:hover){.board-open:hover,.ib:hover{filter:brightness(1.09)} .ib:hover .pin-icon{opacity:.8}}
@@ -399,7 +404,7 @@ kbd{display:inline-block;padding:0 8px 2px;border:0 solid;border-image:url(tex/t
   <span id="ini" class="ini" aria-hidden="true"></span>
   <div class="brand">
     <div id="case" class="case" contenteditable="true" spellcheck="false" role="textbox" aria-label="Название дела"></div>
-    <div class="sub"><span>доска расследований · v0</span><span id="status" aria-live="polite"></span></div>
+    <div class="sub"><span>доска расследований · v0</span><span id="liveMark" class="live" hidden></span><span id="status" aria-live="polite"></span></div>
   </div>
   <div class="tools">
     <button id="addBtn" class="b r" type="button">+ Запись</button>
@@ -418,6 +423,7 @@ kbd{display:inline-block;padding:0 8px 2px;border:0 solid;border-image:url(tex/t
     <button id="newFolderBtn" class="b" type="button">+ Папка</button>
   </div>
   <ul id="boardList" class="board-list"></ul>
+  <button id="masterBtn" class="b" type="button" hidden>Вход для мастера</button>
 </aside>
 <button id="boardsBtn" class="side-tab" type="button" aria-expanded="false" aria-controls="sidebar"><span>Доски</span></button>
 
@@ -440,6 +446,10 @@ kbd{display:inline-block;padding:0 8px 2px;border:0 solid;border-image:url(tex/t
       <button id="toolPin" class="b" type="button" aria-pressed="false" title="Клавиша Б переключает инструмент"><i></i>Булавка</button>
     </div>
     <button id="bannerCancel" class="b" type="button">Готово</button>
+  </div>
+  <div id="toast" class="toast panel small" role="status" hidden>
+    <span id="toastText"></span>
+    <button id="toastOpen" class="b r" type="button">Открыть</button>
   </div>
   <div id="hint" class="hint panel small" hidden>
     <b>Как пользоваться</b>
@@ -512,6 +522,27 @@ kbd{display:inline-block;padding:0 8px 2px;border:0 solid;border-image:url(tex/t
       <button type="submit" class="b g">Сохранить</button>
       <button type="button" class="b" data-close>Отмена</button>
       <button id="cutBtn" type="button" class="b danger">Перерезать нить</button>
+    </div>
+  </form>
+</div>
+
+<!-- Окно: вход мастера -->
+<div id="masterModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="masterModalTitle">
+  <form id="masterForm" class="sheet">
+    <h2 id="masterModalTitle">Вход для мастера</h2>
+    <p>Мастер выбирает, какая доска общая, и меняет её. Игрокам входить не нужно.</p>
+    <div class="field">
+      <label class="lbl" for="mMail">Почта</label>
+      <input id="mMail" type="email" autocomplete="username" required>
+    </div>
+    <div class="field">
+      <label class="lbl" for="mPass">Пароль</label>
+      <input id="mPass" type="password" autocomplete="current-password" required>
+    </div>
+    <p id="masterMsg" class="note" aria-live="polite"></p>
+    <div class="row foot">
+      <button type="submit" class="b g">Войти</button>
+      <button type="button" class="b" data-close>Отмена</button>
     </div>
   </form>
 </div>
@@ -674,6 +705,10 @@ const STORE_KEY = 'dnd-investigation-board-v1';   // старый формат: 
 const LIB_KEY = 'dnd-investigation-boards-v2';     // новый формат: библиотека из многих досок
 const MAX_PINS = 12; // больше булавок на одной нити не нужно
 const SHARED_URL = 'board.json'; // общая доска для всей партии, лежит рядом с index.html
+/* Общая доска в реальном времени: адрес базы Firebase и ключ проекта. Ключ не секретный, его видно всем: запись защищают правила базы.
+   Если сделать строки пустыми, эта часть выключится. */
+const LIVE = { url:'https://doskadnd-default-rtdb.europe-west1.firebasedatabase.app', key:'AIzaSyCfAe-SsiYrFaaLcR0oXo7mus2Bpw0DjY4' };
+const MASTER_KEY = 'dnd-investigation-master'; // пропуск мастера в этом браузере
 const HINT_KEY = 'dnd-investigation-board-hint-seen';
 const CARD_W = 200, WALL = 600, MIN_S = 0.2, MAX_S = 2.5; // WALL — сторона картинки дерева
 const IMG_W = 300, IMG_H = 400; // картинки записей уменьшаются до этого размера, чтобы влезать в сохранение браузера
@@ -775,6 +810,8 @@ function loadSaved(){
    pinned: true — доска закреплена наверху списка.
    folder — id папки, в которой лежит доска ('' — без папки). У папки open: true — раскрыта, false — свёрнута. */
 const newBoardEntry = () => ({ id: uid(), shared: false, pinned: false, folder: '', title: 'Новое дело', cards: [], links: [] });
+/* Поля общей доски. live: она общая, own: её назначил этот браузер, src: какая именно доска общая, mark: отпечаток последнего отправленного */
+const liveFields = (raw, free) => raw.live === true && free ? { live:true, own:raw.own === true, src:cleanId(raw.src), mark:String(raw.mark || '').slice(0,40) } : {};
 function normalizeLib(data){
   // сначала папки — чтобы потом у каждой доски проверить, что её папка существует
   const folders = [], fids = new Set();
@@ -786,7 +823,7 @@ function normalizeLib(data){
     folders.push({ id, name: String(raw.name == null ? '' : raw.name).trim().slice(0,60) || 'Новая папка', open: raw.open !== false });
   }
   const boards = [], ids = new Set();
-  let hasShared = false;
+  let hasShared = false, hasLive = false;
   for (const raw of (data && Array.isArray(data.boards) ? data.boards : [])){
     let b; try { b = normalize(raw); } catch (_) { continue; }
     let id = cleanId(raw.id) || uid();
@@ -794,7 +831,7 @@ function normalizeLib(data){
     ids.add(id);
     const shared = raw.shared === true && !hasShared; if (shared) hasShared = true;
     const folder = cleanId(raw.folder); // такой папки нет (или поля нет вовсе) — доска без папки
-    boards.push({ id, shared, pinned: raw.pinned === true, folder: fids.has(folder) ? folder : '', title: b.title, cards: b.cards, links: b.links }); // в старых библиотеках pinned нет — значит, не закреплена
+    boards.push({ id, shared, pinned: raw.pinned === true, folder: fids.has(folder) ? folder : '', title: b.title, cards: b.cards, links: b.links, ...liveFields(raw, !hasLive) }); if (raw.live === true) hasLive = true; // в старых библиотеках pinned нет — значит, не закреплена
   }
   if (!boards.length) throw new Error('В библиотеке нет досок.');
   return { current: boards.some(b => b.id === data.current) ? data.current : boards[0].id, folders, boards };
@@ -831,16 +868,21 @@ function setStatus(text, transient){
   clearTimeout(statusTimer);
   if (transient) statusTimer = setTimeout(() => { $('status').textContent = 'Сохранено в этом браузере'; }, 3500);
 }
+function store(){ // записать всё в браузер прямо сейчас
+  try {
+    localStorage.setItem(LIB_KEY, JSON.stringify(lib));
+    localStorage.removeItem(STORE_KEY); // старая одиночная доска уже переехала в библиотеку — место не занимаем дважды
+    return true;
+  }
+  catch (_) { return false; }
+}
 function save(){
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     renderSidebar(); // список досок обновляется после каждого изменения
-    try {
-      localStorage.setItem(LIB_KEY, JSON.stringify(lib));
-      localStorage.removeItem(STORE_KEY); // старая одиночная доска уже переехала в библиотеку — место не занимаем дважды
-      if (!statusTimer || !$('status').textContent) setStatus('Сохранено в этом браузере');
-    }
-    catch (_) { setStatus('Браузер не даёт сохранить. Перенеси доску через «Свиток».'); }
+    if (!store()) setStatus('Браузер не даёт сохранить. Перенеси доску через «Свиток».');
+    else if (!statusTimer || !$('status').textContent) setStatus('Сохранено в этом браузере');
+    publish(); // общую доску мастера отправляем игрокам
   }, 250);
 }
 
@@ -982,7 +1024,7 @@ function renderCards(){
     else if (cardsEl.children[i] !== o.el) cardsEl.insertBefore(o.el, cardsEl.children[i] || null);
     o.el.classList.toggle('selected', selected === c.id);
     o.el.classList.toggle('link-source', !!linkMode && linkMode.from === c.id);
-    const acts = o.el.querySelector('.actions'), need = selected === c.id && !linkMode;
+    const acts = o.el.querySelector('.actions'), need = selected === c.id && !linkMode && !locked();
     if (need && !acts) o.el.append(actionsNode()); else if (!need && acts) acts.remove();
     placeCard(o.el, c);
   });
@@ -1135,6 +1177,7 @@ function aim(at){
   if (at && tool === 'cut'){ const t = threadEls.get(at.l.id); if (t){ aimed = t.lines[1]; aimed.classList.add('aim'); } }
 }
 function startLink(from){
+  if (refuse()) return;
   linkMode = { from: from || null }; selected = null;
   board.classList.add('linking'); // по этому классу CSS меняет курсоры
   $('linkBtn').setAttribute('aria-pressed','true');
@@ -1172,7 +1215,7 @@ const HOLD_MS = 600;       // сколько держать запись, что
 let holdTimer = null;
 board.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
-  if (e.target.closest('button, input, textarea, select, label, .hint, .banner, .zoom')) return;
+  if (e.target.closest('button, input, textarea, select, label, .hint, .banner, .toast, .zoom')) return;
   clearTimeout(holdTimer);
   pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
   try { board.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1192,7 +1235,8 @@ board.addEventListener('pointerdown', e => {
   }
   const place = thread ? threadAt(e, thread) : null; // на какую нить и в какое её место нажали
   if (linkMode) aim(place && thread.dataset.pin == null ? place : null); // пальцем навести нельзя, поэтому прицел виден, пока палец прижат
-  if (thread) gesture = { kind:'thread', id:place.l.id, place, index:thread.dataset.pin, sx:e.clientX, sy:e.clientY, moved:false }; // index — номер булавки, если нажали на неё
+  if (locked() && (thread || cardEl)) gesture = { kind:cardEl ? 'look' : 'pan', id:cardEl && cardEl.dataset.id, sx:e.clientX, sy:e.clientY, ox:view.x, oy:view.y, moved:false }; // игрок тянет за запись — едет вся доска
+  else if (thread) gesture = { kind:'thread', id:place.l.id, place, index:thread.dataset.pin, sx:e.clientX, sy:e.clientY, moved:false }; // index — номер булавки, если нажали на неё
   else if (cardEl){ const c = byId(cardEl.dataset.id); gesture = { kind:'card', id:c.id, el:cardEl, sx:e.clientX, sy:e.clientY, ox:c.x, oy:c.y, moved:false };
     if (!linkMode) holdTimer = setTimeout(() => { gesture = { kind:'none' }; startLink(c.id); }, HOLD_MS); // держим, не двигая, — тянем нить от этой записи
   }
@@ -1219,6 +1263,7 @@ board.addEventListener('pointermove', e => {
     gesture.moved = true; clearTimeout(holdTimer); // сдвинули — значит, это перетаскивание
     if (gesture.kind === 'card'){ dragging = gesture.id; gesture.el.classList.add('dragging'); board.classList.add('panning'); } // panning — курсор-кулак
     if (gesture.kind === 'thread' && !startPinDrag(gesture)) gesture = { kind:'none' };
+    if (gesture.kind === 'look') gesture.kind = 'pan';
     if (gesture.kind === 'pan'){ board.classList.add('panning'); moving(true); userMoved = true; }
   }
   if (!gesture.moved) return;
@@ -1262,6 +1307,7 @@ function endPointer(e, cancelled){
   if (gesture.kind === 'pinch' || gesture.kind === 'none'){ gesture = pointers.size ? { kind:'none' } : null; return; }
   const g = gesture; gesture = null; board.classList.remove('panning');
   if (g.kind === 'card'){ if (g.moved) endCardDrag(g); else if (!cancelled) cardTap(g.id); }
+  else if (g.kind === 'look'){ if (!cancelled) select(selected === g.id ? null : g.id); }
   else if (g.kind === 'thread'){ if (g.moved) endPinDrag(g); else if (!cancelled){
     if (!linkMode) openThread(g.id, g.index);
     else if (g.index != null) pullPin(g.id, +g.index);
@@ -1369,6 +1415,7 @@ $('fImg').addEventListener('change', e => {
 
 let lastType = 'clue';
 function openCard(id){
+  if (refuse()) return;
   const c = id ? byId(id) : null;
   editingId = c ? c.id : null;
   $('cardModalTitle').textContent = c ? 'Изменить запись' : 'Новая запись';
@@ -1389,7 +1436,7 @@ $('cardForm').addEventListener('submit', e => {
   const checked = document.querySelector('input[name="ctype"]:checked');
   const data = { type: checked ? checked.value : 'note', title: $('fTitle').value.trim(), text: $('fText').value.trim(), stamp: $('fStamp').value, img: editingImg };
   lastType = data.type;
-  if (editingId){ Object.assign(byId(editingId), data); }
+  if (editingId && byId(editingId)){ Object.assign(byId(editingId), data); } // запись могли убрать с другого устройства — тогда приколем её заново
   else {
     const q = safe(), id = uid(); // новая запись — в середине свободного места
     const x = Math.round(((q.l + q.r)/2 - view.x)/view.s - CARD_W/2 + (Math.random()*60 - 30));
@@ -1407,6 +1454,7 @@ function cutThread(id){ // убрать одну нить: сразу в реж�
 }
 let editingPin = null;        // номер булавки, с которой открыли окно нити (null — нажали на саму нить)
 function openThread(id, index){
+  if (refuse()) return;
   const l = state.links.find(x => x.id === id); if (!l) return;
   editingLink = id; editingPin = index != null ? +index : null;
   $('pinDel').hidden = editingPin == null; $('pinAdd').disabled = (l.pins || []).length >= MAX_PINS;
@@ -1457,6 +1505,7 @@ $('copyBtn').addEventListener('click', async () => {
   setTimeout(() => { btn.textContent = 'Скопировать свиток'; }, 2500);
 });
 function importFrom(text){
+  if (refuse()) return;
   try {
     putBoard(normalize(JSON.parse(text)));
     selected = null; linkMode = null;
@@ -1492,6 +1541,7 @@ function fetchShared(){
 function resetShared(){ const b = $('sharedBtn'); b.classList.remove('danger','confirm'); b.textContent = 'Загрузить общую доску'; }
 $('sharedBtn').addEventListener('click', () => {
   const b = $('sharedBtn');
+  if (liveBoard()){ openBoard(liveBoard().id); save(); closeModals(); return; } // общая доска приходит из Firebase сама — просто открываем её. Нет её — берём файл board.json, как раньше
   if (lib.boards.some(x => x.shared) && !b.classList.contains('confirm')){ // копия общей доски уже есть — переспрашиваем, ведь она заменится свежей
     b.classList.add('danger','confirm'); b.textContent = 'Обновить общую доску? Нажми ещё раз'; return;
   }
@@ -1551,14 +1601,15 @@ function renderSidebar(){
   const keep = row ? [row.dataset.key, f.dataset.act] : null;
   list.textContent = '';
   const caption = text => { const li = document.createElement('li'); li.className = 'board-caption'; li.textContent = text; list.append(li); };
-  const pinned = lib.boards.filter(b => b.pinned);                  // закреплённые — всегда наверху, из какой бы папки ни были
-  const loose = lib.boards.filter(b => !b.pinned && !b.folder);     // без папки
+  const live = liveBoard(); if (live){ caption('Общая доска'); addBoardItem(live, 'live'); } // общая — выше всех
+  const pinned = lib.boards.filter(b => b.pinned && !b.live);                  // закреплённые — всегда наверху, из какой бы папки ни были
+  const loose = lib.boards.filter(b => !b.pinned && !b.folder && !b.live);     // без папки
   if (pinned.length){ caption('Закреплённые'); pinned.forEach(b => addBoardItem(b, 'pinned')); }
   for (const fo of lib.folders){
     addFolderItem(fo);
-    if (fo.open) lib.boards.filter(b => !b.pinned && b.folder === fo.id).forEach(b => addBoardItem(b, 'folder'));
+    if (fo.open) lib.boards.filter(b => !b.pinned && !b.live && b.folder === fo.id).forEach(b => addBoardItem(b, 'folder'));
   }
-  if (loose.length && (pinned.length || lib.folders.length)) caption(lib.folders.length ? 'Без папки' : 'Остальные');
+  if (loose.length && (live || pinned.length || lib.folders.length)) caption(lib.folders.length ? 'Без папки' : 'Остальные');
   loose.forEach(b => addBoardItem(b, 'loose'));
   const input = list.querySelector('.folder-input');
   if (input){ input.focus(); input.select(); }  // только что начали переименование — сразу ставим курсор в поле
@@ -1576,6 +1627,13 @@ function addBoardItem(b, where){ // одна строчка списка: [на�
   meta.textContent = (b.shared ? 'общая · ' : '') + (fo ? fo.name + ' · ' : '') + b.cards.length + ' ' + plural(b.cards.length, 'запись', 'записи', 'записей');
   open.append(name, meta);
   li.append(open);
+  if (master){ // глаз: сделать доску общей или снять
+    const eye = document.createElement('button'); eye.type = 'button'; eye.className = 'ib board-eye'; eye.dataset.act = 'share';
+    eye.setAttribute('aria-pressed', b.live ? 'true' : 'false'); eye.title = b.live ? 'Убрать из общих' : 'Сделать общей: её увидят все игроки';
+    eye.setAttribute('aria-label', `${b.live ? 'Убрать из общих' : 'Сделать общей'} доску «${b.title || 'Новое дело'}»`);
+    eye.append(node('i', 'eye-icon')); li.append(eye);
+  }
+  if (b.live){ $('boardList').append(li); return; } // общую доску не раскладывают по папкам и не удаляют
   if (lib.folders.length){ // пока папок нет, кнопка с папкой не нужна — некуда перемещать
     const move = document.createElement('button'); move.type = 'button'; move.className = 'ib board-move'; move.dataset.act = 'move';
     move.title = 'Переместить в папку';
@@ -1662,7 +1720,7 @@ function openBoard(id){
   const b = lib.boards.find(x => x.id === id); if (!b) return;
   if (linkMode) stopLink();
   lib.current = b.id; state = b; selected = null;
-  setTitle(state.title);
+  setTitle(state.title); showLive();
   renderCards(); fit(); renderSidebar();
 }
 function deleteBoard(id){
@@ -1706,6 +1764,12 @@ $('boardList').addEventListener('click', e => {
   else if (btn.dataset.act === 'open'){
     if (id !== lib.current){ openBoard(id); save(); }
     if (narrow()) closeSidebar();
+  } else if (btn.dataset.act === 'share'){
+    const on = btn.getAttribute('aria-pressed') === 'true';
+    if (!btn.classList.contains('confirm')){ // переспрашиваем: это увидят все
+      btn.classList.add('confirm'); btn.textContent = on ? 'Закрыть для игроков?' : 'Показать всем?';
+      setTimeout(() => { if (btn.isConnected && btn.classList.contains('confirm')){ btn.classList.remove('confirm'); btn.textContent = ''; btn.append(node('i', 'eye-icon')); } }, 3500);
+    } else { btn.classList.remove('confirm'); btn.disabled = true; if (on) unshare(); else share(id); }
   } else if (btn.dataset.act === 'pin'){
     const b = lib.boards.find(x => x.id === id);
     b.pinned = !b.pinned;
@@ -1740,7 +1804,7 @@ document.addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || gesture || linkMode) return;
   if (document.querySelector('.modal.show') || e.target.closest('input, textarea, select, [contenteditable]')) return; // человек печатает текст
   e.preventDefault(); linkKeyDown = true;
-  startLink(selected); linkMode.hold = true;
+  startLink(selected); if (linkMode) linkMode.hold = true;
 });
 document.addEventListener('keyup', e => { if (isLinkKey(e)) releaseLinkKey(); });
 document.addEventListener('keydown', e => { // Б: ножницы ↔ булавка, пока включён режим нити
@@ -1786,20 +1850,173 @@ try { hintSeen = localStorage.getItem(HINT_KEY) === '1'; } catch (_) {}
 $('hint').hidden = hintSeen;
 $('hintOk').addEventListener('click', () => { $('hint').hidden = true; try { localStorage.setItem(HINT_KEY, '1'); } catch (_) {} });
 
+/* ── Общая доска в реальном времени ──
+   Одна доска мастера лежит в Firebase (бесплатная онлайн-база Google). Браузеры игроков держат с ней открытую связь
+   и получают каждое изменение сами. Менять общую доску может только мастер: это проверяет сама база, а не эта страница.
+   В базе: shared/board — содержимое доски текстом, shared/images/<id записи> — картинки (отдельно, чтобы не пересылать их каждый раз). */
+const liveOn = !!(LIVE.url && LIVE.key);
+const ME = uid();                                  // имя этой вкладки: по нему узнаём собственные изменения, вернувшиеся из базы
+let remote = { ready:false, board:null, images:{} }; // что сейчас лежит в базе
+let master = null;                                 // { refresh, token, until } — вход мастера; пароль нигде не храним
+try { const m = JSON.parse(localStorage.getItem(MASTER_KEY)); if (liveOn && m && m.refresh) master = { refresh:String(m.refresh), token:'', until:0 }; } catch (_) {}
+const liveBoard = () => lib.boards.find(b => b.live);
+const locked = () => !!state.live && !master;      // общая доска открыта, а человек не мастер — только смотрим
+function refuse(){ if (!locked()) return false; setStatus('Общую доску меняет только мастер', true); return true; }
+
+/* Доска → то, что кладём в базу */
+function packBoard(b){
+  const n = normalize({ title:b.title, cards:b.cards, links:b.links }), images = {};
+  for (const c of n.cards){ if (c.img) images[c.id] = c.img; delete c.img; }
+  return { data:JSON.stringify({ src:b.src, title:n.title, cards:n.cards, links:n.links }), images };
+}
+/* Отпечаток доски: короткая строка, которая меняется вместе с содержимым. b.mark — отпечаток того, что уже отправлено или получено */
+function finger(b){
+  const p = packBoard(b), part = v => v.length + v.slice(-200) + v.slice(v.length >> 1, (v.length >> 1) + 200);
+  return hash(p.data + Object.keys(p.images).map(k => k + part(p.images[k])).join('')) + '.' + p.data.length;
+}
+
+/* Вход мастера. Токен — временный пропуск на час, по refresh получаем следующий */
+function keepMaster(){ try { if (master) localStorage.setItem(MASTER_KEY, JSON.stringify({ refresh:master.refresh })); else localStorage.removeItem(MASTER_KEY); } catch (_) {} }
+const ask = (url, options) => fetch(url, options).then(r => r.json().catch(() => null).then(body => { if (!r.ok) throw Object.assign(new Error('Отказ'), { status:r.status, code:body && body.error && (body.error.message || body.error) }); return body; }));
+function login(email, password){
+  return ask('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + LIVE.key, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ email, password, returnSecureToken:true }) })
+    .then(d => { master = { refresh:d.refreshToken, token:d.idToken, until:Date.now() + d.expiresIn*1000 - 60000 }; keepMaster(); });
+}
+function pass(){
+  if (!master) return Promise.reject(new Error('Нет входа'));
+  if (master.token && Date.now() < master.until) return Promise.resolve(master.token);
+  return ask('https://securetoken.googleapis.com/v1/token?key=' + LIVE.key, { method:'POST', headers:{ 'Content-Type':'application/x-www-form-urlencoded' }, body:'grant_type=refresh_token&refresh_token=' + encodeURIComponent(master.refresh) })
+    .then(d => { if (!master) throw new Error('Нет входа'); master.token = d.id_token; master.refresh = d.refresh_token; master.until = Date.now() + d.expires_in*1000 - 60000; keepMaster(); return master.token; })
+    .catch(err => { if (err.status === 400){ setMaster(null); setStatus('Вход мастера устарел, войди ещё раз'); } throw err; });
+}
+function setMaster(m){ master = m; keepMaster(); if (linkMode && locked()) stopLink(); showLive(); renderSidebar(); renderCards(); }
+const send = patch => pass().then(t => ask(LIVE.url + '/shared.json?print=silent&auth=' + t, { method:'PATCH', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(patch) }));
+
+/* Отправить в базу только то, что отличается. Вызывается после каждого сохранения; нет связи — пробуем снова */
+let sending = false, sendAgain = false, retryTimer = null;
+function publish(){
+  if (!liveOn || !master || !remote.ready) return;
+  const b = liveBoard(); if (!b) return;
+  if (sending){ sendAgain = true; return; }
+  const want = packBoard(b), mark = finger(b), patch = {};
+  if (!remote.board || remote.board.data !== want.data) patch.board = { data:want.data, by:ME };
+  for (const id in want.images) if (remote.images[id] !== want.images[id]) patch['images/' + id] = want.images[id];
+  for (const id in remote.images) if (!want.images[id]) patch['images/' + id] = null;
+  if (!Object.keys(patch).length){ b.mark = mark; return; }
+  sending = true; clearTimeout(retryTimer);
+  send(patch).then(() => {
+    remote.board = { data:want.data, by:ME }; remote.images = want.images; b.mark = mark; store();
+    setStatus('Изменения видны всем', true);
+  }, err => {
+    setStatus(err.status === 401 || err.status === 403 ? 'Firebase не разрешил запись: проверь правила базы и аккаунт мастера' : 'Нет связи с общей доской. Отправлю, когда она вернётся.');
+    retryTimer = setTimeout(publish, 6000);
+  }).then(() => { sending = false; if (sendAgain){ sendAgain = false; publish(); } });
+}
+
+/* Пришло изменение из базы */
+let applyTimer = null;
+function applyRemote(){
+  clearTimeout(applyTimer);
+  if (gesture){ applyTimer = setTimeout(applyRemote, 400); return; } // человек что-то тащит — подождём
+  let b = liveBoard(); const r = remote.board;
+  if (b && master && finger(b) !== b.mark){ publish(); return; }     // у мастера есть неотправленное: оно важнее
+  if (!r || !r.data){                                                // общей доски больше нет
+    if (!b) return;
+    if (b.own) b.live = false; // доска мастера остаётся у него обычной
+    else {
+      lib.boards = lib.boards.filter(x => x !== b); if (!lib.boards.length) lib.boards.push(newBoardEntry());
+      if (state === b) openBoard(lib.boards[0].id);
+    }
+    showLive(); renderCards(); save(); setStatus('Мастер закрыл общую доску'); return;
+  }
+  if (r.by === ME) return;
+  let data, n; try { data = JSON.parse(r.data); for (const c of data.cards) c.img = remote.images[c.id]; n = normalize(data); } catch (_) { return; }
+  const src = cleanId(data.src);
+  if (b && b.own && b.src !== src){ b.live = false; b = null; }      // общей назначили другую доску, прежняя остаётся у мастера обычной
+  const fresh = !b;
+  if (fresh){ b = Object.assign(newBoardEntry(), { live:true }); lib.boards.unshift(b); }
+  Object.assign(b, { title:n.title, cards:n.cards, links:n.links, src, own:!!(b.own || master) });
+  const mark = finger(b), changed = mark !== b.mark; b.mark = mark;
+  if (state === b){
+    if (selected && !byId(selected)) selected = null;
+    if (linkMode && linkMode.from && !byId(linkMode.from)) linkMode.from = null;
+    if (document.activeElement !== caseEl) setTitle(b.title);
+    renderCards(); if (changed) setStatus('Мастер обновил доску', true);
+  }
+  else if (changed && !waitingShared) toast(fresh ? 'Мастер открыл общую доску' : 'Общая доска обновилась');
+  showLive(); save();
+}
+/* Открытая связь с базой (EventSource): база сама присылает, что и где изменилось */
+function listen(){
+  const es = new EventSource(LIVE.url + '/shared.json');
+  const set = (path, value) => {
+    const p = path.split('/').filter(Boolean);
+    if (!p.length){ remote.board = value && value.board || null; remote.images = value && value.images || {}; }
+    else if (p[0] === 'board') remote.board = value;
+    else if (p[0] === 'images'){ if (p.length === 1) remote.images = value || {}; else if (value == null) delete remote.images[p[1]]; else remote.images[p[1]] = value; }
+  };
+  const got = () => { remote.ready = true; clearTimeout(applyTimer); applyTimer = setTimeout(() => { applyRemote(); if (liveReady) liveReady(); }, 50); };
+  es.addEventListener('put', e => { const m = JSON.parse(e.data); set(m.path, m.data); got(); });
+  es.addEventListener('patch', e => { const m = JSON.parse(e.data); for (const k in m.data) set(m.path + '/' + k, m.data[k]); got(); });
+  es.onerror = () => { if (es.readyState === 2) setTimeout(listen, 8000); }; // обычный обрыв браузер чинит сам
+}
+let liveReady = null;
+
+/* Назначить доску общей и снять */
+function share(id){
+  const b = lib.boards.find(x => x.id === id), old = liveBoard(); if (!b || !master) return;
+  if (old) old.live = false;
+  Object.assign(b, { live:true, own:true, shared:false, src:uid(), mark:'' });
+  showLive(); renderSidebar(); renderCards(); save(); setStatus(remote.ready ? 'Делаю доску общей…' : 'Нет связи с Firebase. Доска станет общей, когда связь появится.');
+}
+function unshare(){
+  send({ board:null, images:null }).then(() => {
+    remote.board = null; remote.images = {};
+    const b = liveBoard(); if (b) b.live = false;
+    showLive(); renderSidebar(); renderCards(); save(); setStatus('Доска больше не общая, у тебя она осталась', true);
+  }, () => setStatus('Не получилось снять общий доступ. Проверь связь и попробуй ещё раз.', true));
+}
+/* Что видно на странице: пометка под названием, выключенные кнопки, вход мастера */
+function showLive(){
+  const lock = locked();
+  $('liveMark').textContent = state.live ? (master ? 'Общая доска: изменения видят все' : 'Общая доска: обновляется сама') : ''; $('liveMark').hidden = !state.live;
+  board.classList.toggle('locked', lock);
+  $('addBtn').disabled = $('linkBtn').disabled = lock; caseEl.contentEditable = lock ? 'false' : 'true';
+  for (const id of ['importBtn','demoBtn','clearBtn']) $(id).disabled = lock;
+  $('masterBtn').hidden = !liveOn; $('masterBtn').textContent = master ? 'Выйти из режима мастера' : 'Вход для мастера';
+}
+let toastTimer = null;
+function toast(text){ $('toastText').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 12000); }
+$('toastOpen').addEventListener('click', () => { $('toast').hidden = true; const b = liveBoard(); if (b){ openBoard(b.id); save(); } });
+$('masterBtn').addEventListener('click', () => {
+  if (master){ setMaster(null); setStatus('Вход мастера завершён', true); return; }
+  $('masterMsg').textContent = ''; $('mPass').value = ''; openModal('masterModal', $('mMail'));
+});
+$('masterForm').addEventListener('submit', e => {
+  e.preventDefault(); const b = $('masterForm').querySelector('[type="submit"]'); b.disabled = true; $('masterMsg').textContent = 'Проверяю…';
+  login($('mMail').value.trim(), $('mPass').value).then(() => { closeModals(); setMaster(master); publish(); setStatus('Режим мастера включён', true); }, err => {
+    $('masterMsg').textContent = /INVALID|NOT_FOUND|MISSING/.test(err.code || '') ? 'Почта или пароль не подошли.' : err.status ? 'Firebase отказал: ' + (err.code || err.status) : 'Нет связи с Firebase. Проверь интернет.';
+  }).then(() => { b.disabled = false; $('mPass').value = ''; });
+});
+window.addEventListener('online', publish);
+
 /* ── Запуск ── */
 buildTypeChips();
-setTitle(state.title);
+setTitle(state.title); showLive();
 renderCards();
 fit();
 setStatus('Сохранено в этом браузере');
 if (waitingShared){
   const blank = state; // пустая доска, в которую положим общую
   setStatus('Загружаю общую доску…');
-  fetchShared()
-    .then(data => ({ data, ok:true }), () => ({ data:normalize(demoBoard()), ok:false })) // не вышло — показываем пример, как раньше
+  const first = liveOn ? Promise.race([new Promise(ok => { liveReady = ok; }), new Promise(ok => setTimeout(ok, 6000))]) : Promise.resolve();
+  first.then(() => { liveReady = null; return liveBoard() ? Promise.reject('live') : fetchShared(); }) // сначала доска мастера из Firebase, нет её — файл board.json
+    .then(data => ({ data, ok:true }), why => why === 'live' ? { live:true } : { data:normalize(demoBoard()), ok:false }) // не вышло — показываем пример, как раньше
     .then(res => {
       waitingShared = false;
+      const alone = state === blank && !blank.title && !blank.cards.length && !blank.links.length; // человек ещё ничего не начал
       const untouched = lib.boards.length === 1 && lib.boards[0] === blank && !blank.title && !blank.cards.length && !blank.links.length;
+      if (res.live && alone){ lib.boards = lib.boards.filter(b => b !== blank); openBoard(liveBoard().id); save(); setStatus('Открыта общая доска', true); return; }
       if (!untouched){ // пока грузилось, ты уже начал свою доску — не трогаем её
         if (!blank.title){ blank.title = 'Новое дело'; if (state === blank) setTitle(blank.title); save(); }
         renderCards(); return;
@@ -1813,6 +2030,7 @@ if (waitingShared){
 function measureBar(){ document.documentElement.style.setProperty('--bar', Math.round($('bar').getBoundingClientRect().bottom) + 'px'); }
 const settle = () => { paintTitle(); measureBar(); if (!userMoved) fit(); };
 measureBar();
+if (liveOn) listen();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
 window.addEventListener('resize', settle);
 })();
